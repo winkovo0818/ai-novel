@@ -40,8 +40,11 @@ function matchSnapshot(label: Label, attempts: Snapshot[]) {
     const snapshot = attempts.find(row => row.id === label.snapshot_id);
     return { snapshot, issue: snapshot ? null : "snapshot_id_not_found" };
   }
-  if (attempts.length === 1) return { snapshot: attempts[0], issue: null };
-  return { snapshot: undefined, issue: attempts.length ? "multiple_attempts" : "no_snapshot" };
+  // A sole recorded attempt can differ from the final manuscript after editing
+  // or a retry whose diagnostic write failed. Only a reviewed ID binds a label.
+  if (attempts.length === 0) return { snapshot: undefined, issue: "no_snapshot" };
+  const issue = attempts.length > 1 ? "multiple_attempts" : "snapshot_id_required";
+  return { snapshot: undefined, issue };
 }
 
 function matrix(decisions: Array<{ fatiguing: boolean; block: boolean | null }>) {
