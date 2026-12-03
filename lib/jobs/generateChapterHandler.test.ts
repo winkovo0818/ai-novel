@@ -3,10 +3,12 @@ import { getLlmCallContext } from "@/lib/llm/callContext";
 const findUniqueNovel = vi.fn(), createChapter = vi.fn(), updateChapter = vi.fn(), snapshot = vi.fn();
 const updateBible = vi.fn(), createJob = vi.fn(), runUpdate = vi.fn(), runLock = vi.fn(), runLatest = vi.fn();
 const runChapterPipeline = vi.fn(), chatCompletionWithRetry = vi.fn(), getRun = vi.fn(), addCost = vi.fn();
+const startJudgeSnapshot = vi.fn(), finishJudgeSnapshot = vi.fn();
 const memoryLoad = vi.fn(), memorySync = vi.fn(), arcRead = vi.fn();
 const markNeedsReview = vi.fn(), moderateContent = vi.fn(), evaluateChapterGate = vi.fn();
 vi.mock("@/lib/db", () => ({ prisma: {
   novel: { findUnique: findUniqueNovel },
+  judgeSnapshot: { create: startJudgeSnapshot, update: finishJudgeSnapshot },
   novelGenerationRun: { updateMany: runLock },
   $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({
     chapterDraft: { create: createChapter, update: updateChapter }, chapterVersion: { create: snapshot },
@@ -18,7 +20,7 @@ vi.mock("@/lib/agent/storyMemory", async importOriginal => ({ ...await importOri
 vi.mock("@/lib/agent/volumePlanStore", () => ({ readVolumeArc: arcRead }));
 vi.mock("@/lib/agent/chapterPipeline", () => ({ runChapterPipeline }));
 vi.mock("@/lib/agent/generationRun", () => ({ getRun, addCost, markNeedsReview }));
-vi.mock("@/lib/agent/qualityGate", () => ({ evaluateChapterGate }));
+vi.mock("@/lib/agent/qualityGate", () => ({ evaluateChapterGate, DEFAULT_QUALITY_FLOOR: 85 }));
 vi.mock("@/lib/moderation/moderate", () => ({ moderateContent }));
 vi.mock("@/lib/llm/client", () => ({ chatCompletionWithRetry }));
 const validBible = {
@@ -67,12 +69,13 @@ beforeEach(() => {
   vi.resetAllMocks();
   findUniqueNovel.mockResolvedValue(novelRow());
   memoryLoad.mockResolvedValue({ state: {}, stale_records: 0 });
+  startJudgeSnapshot.mockResolvedValue({ id: "attempt-1" });
   updateBible.mockResolvedValue({ updated_at: new Date(1) });
   getRun.mockResolvedValue(makeRun()); runLatest.mockResolvedValue(makeRun());
   runLock.mockResolvedValue({ count: 1 }); createChapter.mockResolvedValue({ id: "ch-1" });
   chatCompletionWithRetry.mockResolvedValue({ content: "{}" });
   moderateContent.mockResolvedValue({ allowed: true });
-  evaluateChapterGate.mockReturnValue({ pass: true, reason: "clean" });
+  evaluateChapterGate.mockReturnValue({ pass: true, scorePct: 81.5, reason: "clean" });
   runChapterPipeline.mockResolvedValue({ chapterIndex: 1, title: "第1章", content: "沈言走出灶房。",
     criticIssues: [], revisedRounds: 0, rawCleanupHits: [], cost: { cny: 0.01, tokenIn: 1, tokenOut: 1 }, model: "mock" });
 });
@@ -254,6 +257,71 @@ describe("LLM judge gating (P2)", () => {
     chatCompletionWithRetry.mockResolvedValueOnce({ content: verdict(3) }).mockResolvedValue({ content: "{}" });
     await invoke();
     expect(createChapter.mock.calls[0][0].data.status).toBe("done");
+  });
+  it("freezes the ledger and exact request before each call, keeping retries distinct", async () => {
+    getRun.mockResolvedValue(makeRun({ current_chapter: 3, config: { model: "requested-model" } }));
+    memoryLoad.mockResolvedValue({ state: { plot_threads: [
+      { id: "open", title: "旧井", status: "open", introduced_in: 1 }, { id: "closed", title: "已回收", status: "resolved", introduced_in: 1 },
+    ] }, stale_records: 0 });
+    startJudgeSnapshot.mockResolvedValueOnce({ id: "attempt-a" }).mockResolvedValueOnce({ id: "attempt-b" });
+    chatCompletionWithRetry.mockImplementation(async request => request.agent === "judge"
+      ? { model: "actual-model", content: verdict(4) } : { content: "{}" });
+    for (const content of ["第一份正文", "重写后的正文"]) {
+      runChapterPipeline.mockResolvedValue({ chapterIndex: 4, title: "重访", content, criticIssues: [] });
+      await invoke({ ...payload, chapter_index: 4 });
+    }
+    for (const [i, attempt] of ["attempt-a", "attempt-b"].entries()) {
+      const judgeCallIndex = i * 2;
+      const { messages } = chatCompletionWithRetry.mock.calls[judgeCallIndex][0];
+      const data = startJudgeSnapshot.mock.calls[i][0].data;
+      expect(data).toMatchObject({
+        novel_id: "novel-1", run_id: "run-1", chapter_index: 4, mode: "shadow", requested_model: "requested-model",
+        quality_floor: 85, heuristic_pct: 81.5, gate_pass: true, window_chapters: [4],
+        open_expectations: [{ title: "旧井", kind: "线索", ageChapters: 3, status: "open" }],
+        messages, request_settings: { temperature: 0, responseFormat: "json_object" }, prompt_version: "v2-ledger",
+      });
+      expect(startJudgeSnapshot.mock.invocationCallOrder[i]).toBeLessThan(chatCompletionWithRetry.mock.invocationCallOrder[judgeCallIndex]);
+      expect(finishJudgeSnapshot.mock.calls[i][0]).toMatchObject({
+        where: { id: attempt }, data: { status: "ok", macro_score: 4, comparable_pct: 40, would_block: true,
+          verdict: JSON.parse(verdict(4)), response_model: "actual-model", finished_at: expect.any(Date) },
+      });
+    }
+    expect(startJudgeSnapshot.mock.calls[0][0].data.messages).not.toEqual(startJudgeSnapshot.mock.calls[1][0].data.messages);
+  });
+  it("distinguishes a threshold tie, an unparseable verdict and a transport failure", async () => {
+    chatCompletionWithRetry.mockResolvedValueOnce({ content: verdict(5) }).mockResolvedValueOnce({ content: "{}" })
+      .mockResolvedValueOnce({ content: "invalid" }).mockResolvedValueOnce({ content: "{}" })
+      .mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce({ content: "{}" });
+    await invoke(); await invoke(); await invoke();
+    const outcomes = finishJudgeSnapshot.mock.calls.map(([query]) => query.data);
+    expect(outcomes[0]).toMatchObject({ status: "ok", would_block: false });
+    expect(outcomes[1].status).toBe("invalid_response");
+    expect(outcomes[2].status).toBe("call_failed");
+    expect(outcomes.slice(1).every(row => row.would_block == null && row.macro_score == null)).toBe(true);
+  });
+  it("retains the deferred attempt and propagates the original wait to the scheduler", async () => {
+    const { JobDeferredError } = await import("./deferred");
+    const error = new JobDeferredError(new Date(), "quota");
+    chatCompletionWithRetry.mockRejectedValueOnce(error);
+    await expect(invoke()).rejects.toBe(error);
+    expect(finishJudgeSnapshot.mock.calls[0][0].data.status).toBe("deferred");
+    expect(createChapter).not.toHaveBeenCalled();
+  });
+  it("makes no Judge calls or snapshots when disabled", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { judge_mode: "off" } }));
+    await invoke();
+    expect(startJudgeSnapshot).not.toHaveBeenCalled();
+    expect(chatCompletionWithRetry.mock.calls.map(([r]) => r.agent)).toEqual(["state_updater"]);
+  });
+  it("keeps the generation decision when diagnostic storage is unavailable", async () => {
+    startJudgeSnapshot.mockRejectedValueOnce(new Error("offline"));
+    finishJudgeSnapshot.mockRejectedValueOnce(new Error("dropped connection"));
+    chatCompletionWithRetry.mockImplementation(async request => ({ content: request.agent === "judge" ? verdict(3) : "{}" }));
+    await invoke();
+    getRun.mockResolvedValue(makeRun({ config: { judge_mode: "enforce" } }));
+    await invoke();
+    expect(createChapter.mock.calls.map(([query]) => query.data.status)).toEqual(["done", "draft"]);
+    expect(finishJudgeSnapshot).toHaveBeenCalledTimes(1);
   });
   it("enforce mode blocks when the macro average is below 5", async () => {
     getRun.mockResolvedValue(makeRun({ config: { judge_mode: "enforce" } }));

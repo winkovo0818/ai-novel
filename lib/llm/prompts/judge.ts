@@ -12,6 +12,8 @@ import { PROMPT_SAFETY_PREAMBLE, wrap } from "@/lib/llm/promptSafety";
  *    东西）、局面改变（发现之后处境必须真正变化）、阶段推进（铺垫应通向
  *    不可逆转折，而非重复试探节拍）。
  */
+export const JUDGE_PROMPT_VERSION = "v2-ledger";
+
 export interface JudgePromptInput {
   window: QualityChapterInput[];
   bible: BibleDraft;
