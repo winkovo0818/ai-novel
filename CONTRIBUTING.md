@@ -8,28 +8,7 @@
 
 ## 一、开发环境搭建
 
-### 环境要求
-
-- **Node.js** 22+
-- **PostgreSQL** 16+（需 pgvector 扩展）
-- **DeepSeek API Key**（本地开发可用 `LLM_MOCK=1` 跳过真实调用）
-
-### 初始化
-
-```bash
-git clone https://github.com/YunDanFengQing/ai-novel.git
-cd ai-novel
-npm install
-
-cp .env.example .env
-# 至少配置 DATABASE_URL、AUTH_SECRET；本地开发建议设置 LLM_MOCK=1
-
-npm run db:up        # 启动本地 PostgreSQL（Docker）
-npm run db:migrate   # 执行迁移
-npm run dev          # 启动开发服务器
-```
-
-打开 http://localhost:3000 即可。
+按项目首页的[快速开始](README.md#-快速开始)克隆仓库、配置本地数据库并启动开发服务器。本地开发可用 `LLM_MOCK=1` 体验开书和编辑流程。
 
 ---
 
@@ -62,11 +41,7 @@ npm run verify
 | `npm run docs:check` | 文档数字一致性校验（防止 README/STATUS 中的统计漂移）|
 | `npm run eval:check` | AI 生成质量基线回归 |
 
-也可以单独运行其中任意一项。E2E 测试需要 `LLM_MOCK=1`：
-
-```bash
-LLM_MOCK=1 npm run test:e2e
-```
+也可以单独运行表中的命令。运行 Playwright 前需要准备独立的测试数据库并设置 `E2E_DATABASE_URL`。完整命令见[项目测试说明](README.md#-测试)。
 
 CI（`.github/workflows/ci.yml`）会在每个 PR 上重跑 `verify` 与 `e2e`，并对测试覆盖率设有门禁（lines 68 / functions 93 / branches 83）。**请确保本地通过后再提交，避免 CI 反复失败。**
 

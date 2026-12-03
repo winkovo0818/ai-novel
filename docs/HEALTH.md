@@ -232,7 +232,7 @@ F-01 多人实时协作 / F-02 分支创作 / F-03 平台直发 / F-04 角色关
 
 ### 待改进
 
-1. E2E 覆盖仍集中在 onboarding / editor candidate，项目层 `project-shell`、章节拍到起草、版本恢复链路还缺端到端回归。
+1. Playwright 已覆盖开书、节拍起草、候选稿、版本恢复及刷新持久化。项目层权限和导航分支另有 RSC 测试，现有浏览器用例中的模型调用使用 mock，真实向量召回仍需单独验收。
 2. `EditorClient` 已有轻量交互布线测试，但不是浏览器 DOM 级测试；若后续 UI 继续复杂化，再评估引入 jsdom / Testing Library。
 3. 内容审核仍处于 70-78%：关键词 + LLM + failure mode 已有，但生产侧召回质量、误杀率与 review 流程还缺观测闭环。
 4. CI/CD 已有 verify + e2e job，但本地 PostgreSQL 未就绪时无法复现 DB/E2E 全链路；发布前仍需跑一次 `db:deploy` / smoke / Playwright。
