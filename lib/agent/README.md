@@ -1,67 +1,37 @@
 # Agent Orchestration Layer
 
-This directory contains the lightweight agent orchestration for the AI novel writing system. There is **no LangChain/CrewAI framework** — each agent is a typed function or service boundary, and the orchestration is explicit in API route handlers.
+The interactive editor calls writing and review API routes. The serial-generation worker runs [the chapter pipeline](chapterPipeline.ts) and [the generation job](../jobs/generateChapterHandler.ts). Both use typed TypeScript services and share chapter context assembly.
 
 ## Design Principles
 
 1. **Pure functions where possible** — agents don't mutate global state.
-2. **Explicit inputs/outputs** — every agent has a TypeScript contract in `contracts.ts`.
+2. **Explicit inputs/outputs** — shared writing contracts live in `contracts.ts`. The worker also defines its chapter input and result types in `chapterPipeline.ts`.
 3. **Fail-open for retrieval** — if RAG fails, the Writer still proceeds.
-4. **Human-in-the-loop for state changes** — `StateDiff` requires user confirmation before Bible update.
-5. **No agent-to-agent direct calls** — routes orchestrate; agents are stateless.
+4. **State changes** — the editor asks the author to confirm a `StateDiff`. In serial generation, the worker validates the proposed changes before committing them with an accepted chapter.
+5. **Durable serial generation** — the database records run progress and pending jobs so the worker can resume after a restart.
 
 ## Agent Inventory
 
 | Agent | File | Input | Output | Status |
 |---|---|---|---|---|
-| **Outline Agent** | *(onboarding only)* | `OutlineAgentInput` | `BeatSheet` | Partial — beats generated during onboarding, not yet dynamically per-chapter |
-| **Retrieval Agent** | `retrieval.ts` | `RetrievalAgentInput` | `RetrievedMemory[]` | v1 — keyword + cosine similarity |
-| **Writer Agent** | `draft/route.ts` | `WriterAgentInput` | `string` (SSE stream) | Live — uses `buildChapterContext()` + `buildChapterPrompt()` |
-| **Critic Agent** | `critic/route.ts` | `CriticAgentInput` | `CriticAgentOutput` | v1 — blocks critical/major silent overwrites |
-| **State Updater** | `state-diff/route.ts` | `StateUpdaterInput` | `StateDiff` | v1 — human confirmation required |
-| **Summarizer** | `summarize/route.ts` | `SummarizerAgentInput` | `string` | Live — per-chapter summary |
-| **Tiered Summarizer** | `summaries.ts` | `TieredSummarizerInput` | `TieredSummarizerOutput` | v1 — volume + novel summaries |
+| **Outline / beat sheet** | `planOutline.ts`, per-chapter outline route | Story state or chapter context | Outline or editable chapter beats | The editor can generate beats for a chapter. The serial worker plans batches of chapters. |
+| **Retrieval** | `retrieval.ts` | Novel and chapter context | Ranked memories | Vector similarity, keyword matches and chapter distance contribute to ranking. |
+| **Writer** | Draft route, `chapterPipeline.ts` | Chapter context | Candidate prose | Streams a candidate in the editor and returns a draft to the worker. |
+| **Critic** | Critic route, `chapterPipeline.ts` | Draft and context | Issues by severity | The editor shows feedback. Major or critical issues can trigger automatic revision in the worker. |
+| **State Updater** | State-diff route, generation job | Chapter text and prior state | `StateDiff` | The editor offers a proposed update for confirmation. The worker validates and applies changes to accepted chapters. |
+| **Summarizer** | Summarize route | Chapter text | Summary | Per-chapter summary. |
+| **Tiered Summarizer** | `summaries.ts` | Chapter or volume summaries | Volume or novel summary | Aggregates summaries for later chapters. |
+| **Judge** | [Judge snapshots](../evals/judgeSnapshot.ts) | Chapter window and open expectations | Scores with evidence | Defaults to `shadow`, records the verdict and its input for offline calibration. |
 
 ## Orchestration Flow
 
-```
-User clicks "AI 起草"
-        │
-        ▼
-┌───────────────┐
-│  Writer Agent │◄── ChapterContext (Bible + story_state + summaries + retrievedMemories)
-└───────────────┘
-        │
-        ▼ SSE stream
-┌───────────────┐
-│  Critic Agent │◄── generated text + ChapterContext
-└───────────────┘
-        │
-   ┌────┴────┐
-   ▼         ▼
-consistent  critical/major
-   │            │
-   ▼            ▼
- save        CriticPanel (user decides: save / regenerate / dismiss)
-   │
-   ▼
-User clicks "状态追踪"
-        │
-        ▼
-┌───────────────┐
-│ State Updater │◄── chapter text + old story_state
-└───────────────┘
-        │
-        ▼ StateDiffPanel
-   user confirms
-        │
-        ▼
-  PATCH /api/novels/:id/bible
-```
+**Editor.** The author can edit a beat sheet before drafting. The Writer streams text into a candidate panel that also shows Critic feedback. The author chooses whether to replace the chapter, append the candidate, insert it at the cursor or discard it. The state-tracking panel lets the author review proposed changes to the story bible.
+
+**Serial generation.** The worker plans chapters, loads the story facts valid before the next chapter, drafts, and runs the Critic. It can revise the draft and reassess it within the configured round limit. The generation job evaluates quality and proposed state changes before it commits accepted text, memory updates, run progress and follow-up jobs in one transaction. A candidate that fails these quality or state checks remains an editable draft. Continuous runs then pause for review. See [Judge calibration](../../docs/evals/judge-calibration.md) for the role of recorded scores.
 
 ## Context Builder
 
-`buildChapterContext()` in `chapterContext.ts` is the central orchestration helper. It assembles:
+`buildChapterContext()` in `chapterContext.ts` receives the summaries and retrieval results selected by [the shared context assembler](chapterContextAssembly.ts). The resulting context includes the following inputs when available.
 
 1. **Bible** — full novel bible.
 2. **Story State** — optional `story_state` from Bible.
