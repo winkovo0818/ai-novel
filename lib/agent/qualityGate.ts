@@ -52,7 +52,7 @@ export const DEFAULT_CRITIC_FLOOR: Required<CriticFloor> = {
  * spike saw quality peak mid-run and the cold start is inherently noisy, so we
  * skip only heuristic floors for the opening chapters; critic issues still block.
  */
-const MIN_WINDOW_FOR_GATE = 3;
+export const MIN_WINDOW_FOR_GATE = 3;
 
 /** Critic-issue gating thresholds. Merged onto {@link DEFAULT_CRITIC_FLOOR}. */
 export interface CriticFloor {

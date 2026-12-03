@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { runChapterPipeline, type ChapterPipelineResult } from "@/lib/agent/chapterPipeline";
 import { getRun, markNeedsReview } from "@/lib/agent/generationRun";
 import { generationPolicy, nextPlanningTarget } from "@/lib/agent/generationPolicy";
-import { evaluateChapterGate } from "@/lib/agent/qualityGate";
+import { DEFAULT_QUALITY_FLOOR, evaluateChapterGate } from "@/lib/agent/qualityGate";
 import type { QualityChapterInput } from "@/lib/evals/novelQuality";
 import { chatCompletionWithRetry } from "@/lib/llm/client";
 import { withLlmCallContext } from "@/lib/llm/callContext";
@@ -17,9 +17,8 @@ import { readVolumeArc } from "@/lib/agent/volumePlanStore";
 import { overduePayoffs } from "@/lib/agent/volumePlan";
 import { generationCallContext } from "@/lib/agent/generationExecution";
 import { generationBudgetPause } from "@/lib/agent/generationBudget";
-import { buildJudgePrompt } from "@/lib/llm/prompts/judge";
-import { parseJudgeVerdict, judgeComparablePercent, judgeMacroAverage } from "@/lib/evals/llmJudge";
-import { logInfo, logWarn, errorMessage } from "@/lib/observability/logger";
+import { scoreJudgeAttempt } from "@/lib/evals/judgeSnapshot";
+import { logInfo } from "@/lib/observability/logger";
 import { JobDeferredError } from "./deferred";
 import type { JobExecution } from "./execution";
 
@@ -58,23 +57,6 @@ async function chapterStateDiff(novelId: string, bible: BibleDraft, result: Chap
   } catch (error) {
     if (error instanceof JobDeferredError) throw error;
     return { reason: error instanceof Error ? error.message : "状态更新失败" };
-  }
-}
-
-/** P2 Judge 窗口评审。解析失败或调用异常返回 null（fail-closed，不影响门控）。 */
-async function judgeWindow(window: Parameters<typeof buildJudgePrompt>[0]["window"], bible: BibleDraft, novelId: string, chapterIndex: number, model?: string,
-  openExpectations?: Parameters<typeof buildJudgePrompt>[0]["openExpectations"]) {
-  try {
-    const response = await chatCompletionWithRetry({
-      route: "/agent/quality-gate/judge", agent: "judge", novelId, model,
-      messages: buildJudgePrompt({ window, bible, openExpectations }),
-      responseFormat: "json_object", temperature: 0, timeoutMs: 120_000,
-    });
-    return parseJudgeVerdict(response.content);
-  } catch (error) {
-    if (error instanceof JobDeferredError) throw error;
-    logWarn("gate.judge.call_failed", { novel_id: novelId, chapter_index: chapterIndex, error: errorMessage(error) });
-    return null;
   }
 }
 
@@ -139,14 +121,17 @@ export async function handleGenerateChapter(payload: Prisma.JsonValue, execution
         ...(state?.plot_threads ?? []).filter(t => t.status !== "resolved")
           .map(t => ({ title: t.title, kind: "线索" as const, ageChapters: chapter_index - (t.introduced_in ?? chapter_index), status: t.status })),
       ].filter(e => e.ageChapters >= 2).sort((a, b) => b.ageChapters - a.ageChapters).slice(0, 12);
-      const verdict = await judgeWindow(qualityWindow, bible, novel_id, chapter_index, policy.model, openExpectations);
-      if (verdict) {
-        const comparable = judgeComparablePercent(verdict);
-        const macro = judgeMacroAverage(verdict);
+      const assessment = await scoreJudgeAttempt({
+        window: qualityWindow, bible, openExpectations, novelId: novel_id, runId: run_id,
+        chapterIndex: chapter_index, mode: policy.judge_mode, model: policy.model,
+        qualityFloor: run?.quality_floor ?? DEFAULT_QUALITY_FLOOR, heuristicPct: gate.scorePct, gatePass: gate.pass,
+      });
+      if (assessment) {
+        const { verdict, comparable, macro, wouldBlock } = assessment;
         if (policy.judge_mode === "shadow") {
           logInfo("gate.judge.shadow", { novel_id, chapter_index, heuristic_pct: gate.scorePct,
             judge_comparable: comparable, judge_macro: macro, summary: verdict.summary, confidence: verdict.confidence });
-        } else if (macro != null && macro < 5) {
+        } else if (wouldBlock) {
           judgeBlockReason = `LLM Judge 宏观结构评分 ${macro}/10 < 5：${verdict.summary}`;
         }
       }

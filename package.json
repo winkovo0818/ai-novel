@@ -21,6 +21,7 @@
     "db:reset": "dotenv -e .env -- prisma migrate reset --force",
     "db:smoke": "dotenv -e .env -- tsx scripts/db-smoke-test.ts",
     "backup:check": "dotenv -e .env -- tsx scripts/backup-check.ts",
+    "eval:calibrate": "node --import tsx scripts/eval-judge-calibration.ts",
     "eval:serial": "tsx scripts/eval-serial-agent.ts",
     "eval:ai": "tsx scripts/eval-ai-quality.ts",
     "eval:novel-quality": "tsx scripts/eval-novel-quality.ts",

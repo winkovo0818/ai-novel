@@ -57,6 +57,7 @@ model Novel {
   story_memories StoryMemoryRecord[]
   outline_chapters NovelOutlineChapter[]
   volume_plans NovelVolumePlan[]
+  judge_snapshots JudgeSnapshot[]
 
   @@index([user_id])
   @@index([user_id, deleted_at])
@@ -115,6 +116,38 @@ model NovelGenerationAlert {
 
   @@unique([run_id, kind])
   @@index([resolved_at, created_at])
+}
+
+/// One immutable input per Judge invocation. Retries may score different prose.
+model JudgeSnapshot {
+  id                String    @id @default(uuid())
+  novel_id          String
+  novel             Novel     @relation(fields: [novel_id], references: [id], onDelete: Cascade)
+  run_id            String?
+  chapter_index     Int
+  created_at        DateTime  @default(now())
+  finished_at       DateTime?
+  mode              String
+  prompt_version    String
+  requested_model   String?
+  response_model    String?
+  request_settings  Json
+  messages          Json
+  window_chapters   Json
+  open_expectations Json
+  quality_floor     Float
+  heuristic_pct     Float
+  gate_pass         Boolean
+  /// pending | ok | invalid_response | call_failed | deferred
+  status            String    @default("pending")
+  verdict           Json?
+  macro_score       Float?
+  comparable_pct    Float?
+  /// Hypothetical Judge-only veto. Null means no known verdict.
+  would_block       Boolean?
+
+  @@index([novel_id, run_id, chapter_index, created_at])
+  @@map("judge_snapshots")
 }
 
 model BibleDraft {

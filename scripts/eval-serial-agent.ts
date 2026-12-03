@@ -79,7 +79,11 @@ async function snapshot() {
   const records = await prisma.storyMemoryRecord.findMany({where: {novel_id: novel.id}});
   const checkpoint = await prisma.storyMemoryCheckpoint.findUnique({where: {novel_id: novel.id}});
   const outline = await prisma.novelOutlineChapter.findMany({where: {novel_id: novel.id}});
-  const report = {exported_at: new Date().toISOString(), run, novel, usage, jobs, memory_records: records, memory_checkpoint: checkpoint, outline,
+  const judgeSnapshots = await prisma.judgeSnapshot.findMany({
+    where: { run_id: run.id, novel_id: novel.id },
+    orderBy: [{ chapter_index: "asc" }, { created_at: "asc" }, { id: "asc" }],
+  });
+  const report = {judge_snapshots: judgeSnapshots, exported_at: new Date().toISOString(), run, novel, usage, jobs, memory_records: records, memory_checkpoint: checkpoint, outline,
     result: {accepted_chapters: novel.chapters.filter(c => c.status === "done").length,
       target_chapters: (run.config as Record<string, unknown>).stop_after_chapter, cost_estimate_cny: usage.reduce((n,u) => n + u.cost_cny, 0),
       literary_review: "pending", note: "Automated gates do not substitute for reading and long-range literary review"}};

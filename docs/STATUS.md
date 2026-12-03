@@ -1,6 +1,6 @@
 # AI Novel — 项目状态
 
-> 最近更新：2026-10-02 · 并发写入、任务执行权、自动生成质量门、CLI 和部署修复；生产模式登录及书架跳转验证；同一本小说持续连载、版本化长期记忆与卷级剧情规划
+> 最近更新：2026-12-03 · 自动连载按次保存审稿快照，可用人工标签离线比较阈值。
 > 本文件是 PROGRESS / AUDIT / TASKS 三份历史状态文档的合并版本，是当前**唯一**的项目状态来源。
 > 战略路线见 `docs/ROADMAP_2_4_8_WEEKS.md`，战术任务单见 `docs/IMPLEMENTATION_TASKS.md`，阶段 3 之后的 phase 决策见 `docs/phases/`，每次任务后的体检报告见 `docs/HEALTH.md`，真实产品标准的审阅见 `docs/PROJECT_REVIEW_REPORT.md`。
 
@@ -42,21 +42,26 @@ worker 启动及定期扫描会修复缺失的任务链；重试耗尽标记失�
 
 `eval:serial` 默认只预览，显式执行时创建独立作品、使用真实管线、每步导出正文和报告。此次沿用数据库默认 `deepseek-v4-flash`，第 1 章通过，第 2 章因状态变更 16 条超过 15 条上限而保留待审草稿；未完成百章验收。模型记录中的占位默认配置在独立验收库修正，失败摘要已补跑。累计估价约 0.202034 元，非供应商账单。真实样本保存在本地 `artifacts/serial-agent/0c60a65f-91c1-4f33-be70-0e233ce35d19/`，未修改或迁移远程数据库。
 
-## 一、当前实测验证基线（2026-10-02）
+## 审稿快照与离线校准（2026-12-03）
+
+自动连载为每次 Judge 评审保存当时的输入、悬置线索和判定结果。同一章的重试可以按快照 ID 对应到具体稿件。连载报告按运行导出快照，离线工具对照人工标注分别统计不同阈值下的误拦与漏判。参见[校准说明](evals/judge-calibration.md)。
+
+## 一、当前实测验证基线
 
 | 命令                          | 结果                                                                                                          |
 |-----------------------------|-------------------------------------------------------------------------------------------------------------|
 | `npm run typecheck`         | ✅ 通过                                                                                                        |
 | `npm run lint` (`eslint .`) | ✅ 0 errors，6 条已有 warning |
-| `npm run test` (Vitest)     | ✅ 通过，**147 files / 1321 tests**（`scripts/docs-check.ts` 在 verify 链路防数字漂移） |
+| `npm run test` (Vitest)     | ✅ 通过，**148 files / 1334 tests**（`scripts/docs-check.ts` 在 verify 链路防数字漂移） |
 | `npm run build`             | ✅ 通过                                                            |
 | `tests/e2e/` (Playwright) | ✅ 13 条通过（12 条产品用例 + 真实登录 setup），含持续连载配置/规划暂停/预算调整/恢复/取消及卷进度展示，生产构建、每例独立账号 |
-| coverage（v8）                | ✅ 已生成报告 + **CI 门禁**（thresholds: lines/statements 68 · functions 93 · branches 83，当前 lines 83.01 / functions 94.91 / branches 85.41）                                                                                  |
-| 代码规模                     | 63 个 API route · 28 个 page.tsx · 33 条 Prisma migration · 29 个 Prisma model                                                                  |
+| coverage（v8）                | ✅ 已生成报告 + **CI 门禁**（thresholds: lines/statements 68 · functions 93 · branches 83，当前 lines 86.54 / functions 95.29 / branches 85.78）                                                                                  |
+| 代码规模                     | 63 个 API route · 28 个 page.tsx · 34 条 Prisma migration · 30 个 Prisma model                                                                  |
 
 `.github/workflows/ci.yml` 现有两个 job：`verify`（lint/typecheck/test/build）+ `e2e`（pgvector postgres + LLM_MOCK + playwright + 失败上传 trace）。
 
-> 累计 migration（33 条），关键的近期迁移：
+> 累计 migration（34 条），关键的近期迁移：
+> - `20261203000000_add_judge_snapshots` — 保存审稿输入、评分和模拟拦截结果。
 > - `20261002000000_add_generation_budget_scheduling` — 任务每日费用、资源等待时间、队列可执行时间及提醒
 > - `20261001000000_add_story_memory_and_volume_plans` — 事实版本、记忆检查点、独立大纲和卷计划
 > - `20260511010000_add_embedding_models` — `EmbeddingModel` 表 + `(provider, model)` 唯一约束（Phase B）

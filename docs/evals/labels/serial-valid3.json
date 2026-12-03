@@ -1,0 +1,13 @@
+{
+  "run_id": "d7422c9e-66ce-4bee-b3b6-c3d1f97e0b8b",
+  "source": "docs/evals/serial-valid3-2026-10.md §五，结构疲劳人工裁决",
+  "labels": [
+    { "chapter_index": 21, "label": "good" },
+    { "chapter_index": 22, "label": "fatiguing" },
+    { "chapter_index": 23, "label": "good" },
+    { "chapter_index": 24, "label": "fatiguing" },
+    { "chapter_index": 27, "label": "good" },
+    { "chapter_index": 28, "label": "fatiguing" },
+    { "chapter_index": 30, "label": "fatiguing" }
+  ]
+}

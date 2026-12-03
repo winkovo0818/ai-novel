@@ -18,6 +18,8 @@
 
 ## 最近更新
 
+- **2026-12-03** · 新增审稿快照与离线校准，覆盖同章多稿、缺失快照、调用失败和阈值边界。历史人工标签按运行匹配。[校准说明](evals/judge-calibration.md)
+
 - **2026-10-03（第四轮验证：judge v2 识别结构循环，enforce 维持 shadow）** — 双门 v2 首跑 30/30（6.33 元，停链 2 次：critic 真阳性 + 服务商长输出超时冷却恢复）。**核心成果**：judge 账本轨迹完全符合人工裁决签名——开篇循环压低（4–4.7）、兑现期回升（7.3–7.7）、结尾延宕暴跌（3–3.3）并直接引用账本（「十二条线索悬置」）；同期启发式 71–88 结构性失明。离线复判 7 标签仅 3/7 但账本取自最终状态存在系统性偏差（当时悬置后回收的伏笔已消失）——历史账本快照待补。**enforce 决策：维持 shadow**，取证路径为账本快照 + 模拟拦截连续两轮吻合后转正。详见 `docs/evals/serial-valid4-2026-10.md`。
 
 - **2026-10-03（人工裁决落地：双门并行 v2）** — 作者裁决 7 个分歧章（21/23/27 好、22/24/28/30 腻），确认腻的机理是「再探一次—半个答案—收好—大事再说」的结构循环而非词汇重复；judge 与启发式命中均 3/7（judge 高估腻章、启发式无区分度）。双门 v2 落地：judge 宏观锚点替换为裁决签名原文 + 新增悬置期待账本（伏笔/线索悬置章数）注入评分上下文；启发式跨章重复扣分降为仅告警，基线重冻结 2026-10-03。7 标签为 judge 标定第一批人工数据，下一轮跑批以方向一致性为转 enforce 核心指标。Vitest 1322 → 1324。
@@ -134,15 +136,15 @@
 |---|---|---|
 | `npm run typecheck` | ✅ 通过（无输出） | TypeScript strict |
 | `npm run lint` | ✅ 0 errors，6 条已有 warning | eslint + next/core-web-vitals |
-| `npm run test` | ✅ **147 files / 1321 tests** 全绿,约 3s | 新增并发、取消、审校、恢复及 CLI 回归覆盖 |
+| `npm run test` | ✅ **148 files / 1334 tests** 通过 | 新增并发、取消、审校、恢复及 CLI 回归覆盖 |
 | `npm run build` | ✅ 通过 | |
 | Playwright E2E | ✅ 13 条全绿，约 1.1m（12 条产品用例 + 登录 setup） | 独立测试 DB、真实登录，每例独立账号；LLM_MOCK=1 |
 | `npm run smoke:onboarding` | ✅ 通过 | 2026-05-15 本地生产服务 + `LLM_MOCK=1` |
 | `npm run backup:check` | 待生产配置后运行 | 需设置 `BACKUP_LAST_SUCCESS_AT` 或 `BACKUP_CHECK_LAST_SUCCESS_AT` |
-| Coverage（v8） | ✅ lines/statements 68 · functions 93 · branches 83 阈值入 CI；当前 lines/statements 82.8 / functions 94.23 / branches 85.18 | summaries / handlers / chapterStatus 100% |
-| Prisma migrations | 33 条 | 含 `20260515010000_add_authjs_tables`；部署前需 `prisma migrate deploy` |
+| Coverage（v8） | ✅ lines/statements 68 · functions 93 · branches 83 阈值入 CI；当前 lines/statements 86.54 / functions 95.29 / branches 85.78 | summaries / handlers / chapterStatus 100% |
+| Prisma migrations | 34 条 | 含 `20261203000000_add_judge_snapshots`，部署前执行 `prisma migrate deploy` |
 
-**规模**：145 个 .test.ts；63 个 API route + 28 个 page.tsx；33 条 Prisma migration；29 个 Prisma model。
+**规模**：148 个 .test.ts，63 个 API route，28 个 page.tsx，34 条 Prisma migration，30 个 Prisma model。
 
 ---
 
