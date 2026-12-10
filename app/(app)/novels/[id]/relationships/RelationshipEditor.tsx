@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 import type { BibleDraft } from "@/lib/validation/schemas";
-import { PageHeader } from "@/components/ui/PageHeader";
 
+import { NovelSectionHeader } from "../_components/NovelSectionHeader";
 import { useBibleEdit } from "../_components/useBibleEdit";
 import { SaveBar } from "../_components/SaveBar";
 import { RelationshipGraph } from "./RelationshipGraph";
@@ -29,19 +29,13 @@ export function RelationshipEditor({ novelId, initialBible }: RelationshipEditor
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-secondary/30 custom-scrollbar">
-      <div className="p-8 md:p-12 lg:p-16 max-w-7xl mx-auto min-h-full pb-32">
-        <PageHeader
-          title="角色关系图"
-          description={`${characters.length} 位角色 · relations 直接编辑，保存后下次 AI 起草使用新设定`}
-          breadcrumb={[
-            { label: "我的书架", href: "/novels" },
-            { label: bible.meta.suggested_title, href: `/novels/${novelId}` },
-            { label: "角色关系图" },
-          ]}
-        />
+    <div>
+      <NovelSectionHeader
+        title="角色关系网"
+        description={`${characters.length} 位核心角色。直接编辑角色关联文案，保存后下次 AI 起草与审校会同步生效。`}
+      />
 
-        <div className="mt-12 space-y-12">
+      <div className="space-y-10">
           <RelationshipGraph
             characters={characters}
             hoveredName={hoveredName}
@@ -55,26 +49,24 @@ export function RelationshipEditor({ novelId, initialBible }: RelationshipEditor
             onUpdateRelations={updateRelations}
           />
 
-          <section className="card bg-white">
-            <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim mb-4">
-              说明 / NOTES
-            </h2>
-            <ul className="space-y-2 text-sm text-text-muted leading-relaxed list-disc pl-5">
+          <section className="bg-surface border border-border-subtle rounded-[1.35rem] p-6 md:p-7 shadow-sm">
+            <h2 className="font-serif text-lg font-semibold text-heading mb-4">连边与编辑说明</h2>
+            <ul className="space-y-2.5 text-sm text-text-secondary leading-relaxed list-disc pl-5">
               <li>
-                每个角色卡片可直接编辑 <code className="bg-secondary/60 px-1.5 py-0.5 rounded text-[12px]">relations</code> 字段。当一条 relation 文案中出现其他角色的名字，就会在图中画一条有向边。
+                每位角色卡片可直接增改关系条目。只要文案中包含另一位角色的姓名，图谱就会自动画出一条有向连线。
               </li>
               <li>
-                编辑时实时显示匹配反馈：<span className="text-emerald-600">绿色提示</span>表示该 relation 将被识别成一条边；<span className="text-amber-600">黄色提示</span>表示未匹配任何角色名，仅作文字保留。
+                输入时实时校验匹配状态：<span className="font-semibold text-[#3d5f47]">松烟绿提示</span>表示成功连边；
+                <span className="font-semibold text-accent">黄铜提示</span>表示未匹配现有角色姓名，将保留为背景备注。
               </li>
               <li>
-                「被提及」区列出其他角色提到了当前角色的 relations，是只读视图——要修改请去对应角色卡片编辑。
+                「被提及」区域汇总其他角色对当前角色的指向关系，为只读展示——如需修改，请在对应源角色卡片中调整。
               </li>
               <li>
-                改动保存后，下一次 AI 起草 / 审校 / state-diff 都会使用最新的角色设定。
+                改动保存后，后续 AI 起草、Critic 审校与状态差异追踪都会使用最新的人物关系图谱。
               </li>
             </ul>
           </section>
-        </div>
       </div>
 
       <SaveBar dirty={dirty} status={status} error={error} onSave={save} />

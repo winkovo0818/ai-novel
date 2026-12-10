@@ -61,17 +61,14 @@ export default function SignupPage() {
 
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-6 py-12">
-      <div className="w-full max-w-md animate-fade">
-        <div className="bg-surface border border-border-subtle p-8 md:p-10 rounded-2xl shadow-xl">
-          <div className="flex justify-center mb-6">
-            <div className="h-10 w-10 rounded-md bg-primary flex items-center justify-center text-white font-serif font-bold text-sm">
+    <main className="flex min-h-screen items-center justify-center bg-background mesh-gradient-bg px-6 py-12 relative">
+      <div className="w-full max-w-md relative z-10">
+        <div className="bg-surface border border-border-subtle p-8 md:p-10 rounded-[1.25rem] shadow-premium">
+          <div className="flex flex-col items-center mb-8 text-center">
+            <div className="h-11 w-11 rounded-xl paper-seal flex items-center justify-center font-serif font-bold text-base mb-5">
               Iw
             </div>
-          </div>
-
-          <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-text-primary tracking-tight">注册账号</h1>
+            <h1 className="text-2xl font-serif font-semibold text-heading tracking-tight">注册账号</h1>
             <p className="mt-2 text-sm text-text-secondary">开启你的 AI 协同创作之旅。</p>
           </div>
 
@@ -123,7 +120,7 @@ export default function SignupPage() {
             <button
               type="submit"
               disabled={loading}
-              className="btn-primary h-11 mt-2 text-base shadow-md shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed"
+              className="btn-primary w-full mt-2 text-base disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {loading ? <Spinner label="注册中…" /> : "创建账号"}
             </button>
@@ -132,11 +129,15 @@ export default function SignupPage() {
           <div className="mt-8 pt-6 border-t border-border-subtle text-center">
             <p className="text-sm text-text-muted">
               已经有账号？
-              <Link href="/login" className="ml-2 text-primary font-bold hover:underline transition-colors">
+              <Link href="/login" className="ml-2 text-accent font-semibold hover:underline transition-colors">
                 登录
               </Link>
             </p>
           </div>
+        </div>
+
+        <div className="mt-6 text-center">
+          <p className="text-[11px] font-medium text-text-muted tracking-wider">Inkweft · Novel Workbench</p>
         </div>
       </div>
     </main>

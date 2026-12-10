@@ -10,18 +10,18 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, description, actions, breadcrumb }: PageHeaderProps) {
   return (
-    <div className="flex flex-col gap-6 animate-fade-in">
+    <div className="flex flex-col gap-5 pb-6 border-b border-border-subtle animate-fade-in">
       {breadcrumb && (
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[11px] font-bold text-text-dim uppercase tracking-wider">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-text-muted tracking-wider">
           {breadcrumb.map((item, index) => (
             <React.Fragment key={index}>
-              {index > 0 && <span className="opacity-40" aria-hidden="true">/</span>}
+              {index > 0 && <span className="opacity-45" aria-hidden="true">/</span>}
               {item.href ? (
-                <Link href={item.href} className="hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded">
+                <Link href={item.href} className="hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-bright rounded">
                   {item.label}
                 </Link>
               ) : (
-                <span aria-current="page">{item.label}</span>
+                <span aria-current="page" className="text-text-primary">{item.label}</span>
               )}
             </React.Fragment>
           ))}
@@ -30,11 +30,11 @@ export function PageHeader({ title, description, actions, breadcrumb }: PageHead
 
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div className="max-w-2xl">
-          <h1 className="text-3xl md:text-5xl font-serif text-text-primary mb-3 tracking-tight">
+          <h1 className="text-3xl md:text-5xl font-serif font-semibold text-heading mb-3 tracking-tight">
             {title}
           </h1>
           {description && (
-            <p className="text-sm md:text-base text-text-muted leading-relaxed font-medium">
+            <p className="text-sm md:text-base text-text-secondary leading-relaxed">
               {description}
             </p>
           )}

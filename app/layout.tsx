@@ -17,9 +17,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  // Background matches --color-background (#fdfdfc); keeps Safari status bar
+  // Background matches --color-background (#f7f1e6); keeps Safari status bar
   // and Android Chrome top chrome aligned with the page.
-  themeColor: "#fdfdfc",
+  themeColor: "#f7f1e6",
   colorScheme: "light",
 };
 

@@ -5,8 +5,8 @@ import { useState, useCallback } from "react";
 
 import type { BibleDraft, Volume } from "@/lib/validation/schemas";
 import { getVolumes } from "@/lib/validation/schemas";
-import { PageHeader } from "@/components/ui/PageHeader";
 
+import { NovelSectionHeader } from "./NovelSectionHeader";
 import { useBibleEdit } from "./useBibleEdit";
 import { SaveBar } from "./SaveBar";
 
@@ -97,32 +97,26 @@ export function OutlineEditor({ novelId, bible: initialBible, draftedIndexes }: 
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-secondary/30 custom-scrollbar">
-      <div className="p-8 md:p-12 lg:p-16 max-w-6xl mx-auto min-h-full pb-32">
-        <PageHeader
-          title="叙事大纲"
-          description="拖拽可调整章节顺序，编辑标题和摘要后保存。已起草的章节会标注状态。"
-          breadcrumb={[
-            { label: "我的书架", href: "/novels" },
-            { label: bible.meta.suggested_title, href: `/novels/${novelId}` },
-            { label: "叙事大纲" },
-          ]}
-        />
+    <div>
+      <NovelSectionHeader
+        title="叙事大纲"
+        description="拖拽章卡可调整章节顺序，编辑标题与剧情摘要后保存即可生效。"
+      />
 
-        <div className="mt-12 space-y-12">
-          {volumes.map((volume, vi) => (
-            <section key={vi} className="animate-fade-in">
-              <header className="flex items-center justify-between mb-6 border-b border-border-strong/50 pb-4">
-                <div className="flex items-baseline gap-4">
-                  <h3 className="text-xl font-serif font-bold text-text-primary">
-                    {volumes.length > 1 ? `第 ${vi + 1} 卷 · ${volume.name}` : "全书大纲"}
-                  </h3>
-                  <span className="text-[11px] font-bold text-text-dim uppercase tracking-widest">
-                    {volume.chapters.length} 章节
+      <div className="space-y-10">
+        {volumes.map((volume, vi) => (
+          <section key={vi}>
+              <header className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-border-subtle">
+                <div className="flex items-baseline gap-3">
+                  <h2 className="text-xl font-serif font-semibold text-heading">
+                    {volumes.length > 1 ? `第 ${vi + 1} 卷 · ${volume.name}` : `全书大纲 · ${volume.name}`}
+                  </h2>
+                  <span className="text-xs font-semibold text-text-dim tabular-nums">
+                    共 {volume.chapters.length} 章
                   </span>
                 </div>
                 {volume.theme && (
-                  <span className="text-[11px] px-3 py-1 bg-primary/5 text-primary rounded-full border border-primary/10 font-bold uppercase tracking-wider">
+                  <span className="text-xs px-3 py-1 bg-[#f8ecda] text-[#8e5614] rounded-full border border-[#d9b88c] font-semibold">
                     主题：{volume.theme}
                   </span>
                 )}
@@ -133,6 +127,8 @@ export function OutlineEditor({ novelId, bible: initialBible, draftedIndexes }: 
                   const isDrafted = draftedSet.has(chapter.index);
                   const isDragging = dragVolumeIdx === vi && dragFromIdx === ci;
                   const isOver = dragVolumeIdx === vi && dragOverIdx === ci && dragFromIdx !== ci;
+                  const len = chapter.summary.length;
+                  const summaryOutOfBounds = len < 20 || len > 120;
 
                   return (
                     <div
@@ -142,59 +138,74 @@ export function OutlineEditor({ novelId, bible: initialBible, draftedIndexes }: 
                       onDragOver={(e) => handleDragOver(e, ci)}
                       onDrop={() => handleDrop(vi, ci)}
                       onDragEnd={handleDragEnd}
-                      className={`card bg-white grid gap-6 md:grid-cols-[28px_100px_1fr_140px] md:items-start p-6 rounded-2xl border-border-subtle/50 shadow-sm hover:shadow-md transition-all group cursor-grab active:cursor-grabbing ${
-                        isDragging ? "opacity-40 scale-[0.98]" : ""
-                      } ${isOver ? "ring-2 ring-primary/40 shadow-lg" : ""}`}
+                      className={`bg-surface border rounded-2xl grid gap-5 md:grid-cols-[24px_92px_1fr_132px] md:items-start p-5 md:p-6 shadow-sm hover:shadow-md transition-all group cursor-grab active:cursor-grabbing ${
+                        isDragging
+                          ? "opacity-40 scale-[0.98] border-border-subtle"
+                          : isOver
+                            ? "border-accent-bright ring-2 ring-accent-bright/25 shadow-lg"
+                            : "border-border-subtle hover:border-border-strong"
+                      }`}
                     >
-                      <div className="flex items-center pt-1 opacity-30 group-hover:opacity-70 transition-opacity">
-                        <svg aria-hidden="true" className="w-5 h-5 text-text-dim" fill="currentColor" viewBox="0 0 20 20">
+                      <div className="hidden md:flex items-center pt-1.5 text-text-dim/55 group-hover:text-accent transition-colors" title="拖拽调整顺序">
+                        <svg aria-hidden="true" className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
                           <path d="M7 2a2 2 0 10.001 4.001A2 2 0 007 2zm0 6a2 2 0 10.001 4.001A2 2 0 007 8zm0 6a2 2 0 10.001 4.001A2 2 0 007 14zm6-8a2 2 0 10.001-4.001A2 2 0 0013 6zm0 2a2 2 0 10.001 4.001A2 2 0 0013 8zm0 6a2 2 0 10.001 4.001A2 2 0 0013 14z" />
                         </svg>
                       </div>
-                      <div className="pt-1">
-                        <span className="text-[10px] font-bold text-text-dim uppercase tracking-[0.2em] group-hover:text-primary transition-colors">
-                          UNIT {String(chapter.index).padStart(2, "0")}
+
+                      <div className="pt-0.5">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-paper-soft border border-border-subtle text-xs font-semibold text-heading tabular-nums">
+                          第 {String(chapter.index).padStart(2, "0")} 章
                         </span>
                       </div>
-                      <div className="space-y-4">
+
+                      <div className="space-y-3 min-w-0">
                         <input
                           value={chapter.title}
                           onChange={(e) => updateChapter(vi, ci, { title: e.target.value })}
                           placeholder="未命名章节"
-                          className="w-full text-lg font-serif font-bold text-text-primary bg-transparent border-none focus:ring-0 p-0 placeholder:opacity-30"
+                          className="w-full text-lg font-serif font-semibold text-heading bg-transparent border-b border-transparent hover:border-border-subtle focus:border-accent-bright focus:outline-none pb-0.5 transition-colors placeholder:text-text-dim/45"
                         />
                         <div className="relative">
                           <textarea
                             value={chapter.summary}
                             onChange={(e) => updateChapter(vi, ci, { summary: e.target.value })}
                             rows={3}
-                            placeholder="描述本章的核心事件与转折点（20-120 字）…"
-                            className="w-full text-[14px] text-text-secondary bg-secondary/30 border-none rounded-xl px-4 py-3 leading-relaxed focus:ring-2 focus:ring-primary/20 focus:bg-white transition resize-none shadow-inner"
+                            placeholder="描述本章核心冲突、事件推进与末尾钩子（20–120 字）…"
+                            className={`w-full rounded-xl border px-4 py-3 pb-7 text-sm text-text-secondary bg-paper-soft leading-relaxed focus:bg-surface focus:outline-none focus:ring-2 transition resize-none ${
+                              summaryOutOfBounds
+                                ? "border-[#d9b88c] focus:border-accent-bright focus:ring-accent-bright/15"
+                                : "border-border-subtle focus:border-accent-bright/65 focus:ring-accent-bright/15"
+                            }`}
                           />
-                          <span className="absolute bottom-2 right-4 text-[9px] font-bold text-text-dim uppercase">
-                            {chapter.summary.length} / 120
+                          <span
+                            className={`absolute bottom-2 right-3 text-[11px] font-semibold tabular-nums ${
+                              summaryOutOfBounds ? "text-accent" : "text-text-dim"
+                            }`}
+                          >
+                            {len} / 120 字
                           </span>
                         </div>
                       </div>
-                      <div className="flex flex-col gap-3 items-start md:items-end">
+
+                      <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start gap-3">
                         {isDrafted ? (
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-lg text-[10px] font-bold uppercase tracking-wider shadow-sm">
-                             <div className="h-1 w-1 rounded-full bg-emerald-500" />
-                             已同步
-                          </div>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#ebf2e6] text-[#3d5f47] border border-[#bdd1b2] rounded-full text-[11px] font-semibold">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#597a45]" />
+                            已同步正文
+                          </span>
                         ) : (
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 bg-secondary text-text-dim border border-border-subtle rounded-lg text-[10px] font-bold uppercase tracking-wider">
-                             <div className="h-1 w-1 rounded-full bg-text-dim/40" />
-                             待起草
-                          </div>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-secondary text-text-muted border border-border-subtle rounded-full text-[11px] font-semibold">
+                            <span className="h-1.5 w-1.5 rounded-full bg-text-dim/50" />
+                            待起草
+                          </span>
                         )}
                         <Link
                           href={`/editor/${novelId}?chapter=${chapter.index}`}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-bold text-primary hover:underline group/link"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline group/link"
                         >
                           {isDrafted ? "进入编辑" : "开始起草"}
-                          <svg aria-hidden="true" className="w-3.5 h-3.5 group-hover/link:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                          <svg aria-hidden="true" className="w-3.5 h-3.5 group-hover/link:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
                           </svg>
                         </Link>
                       </div>
@@ -204,7 +215,6 @@ export function OutlineEditor({ novelId, bible: initialBible, draftedIndexes }: 
               </div>
             </section>
           ))}
-        </div>
       </div>
 
       <SaveBar dirty={dirty} status={status} error={error} onSave={save} />

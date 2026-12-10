@@ -27,7 +27,7 @@ export function Field({
 
 export function ErrorBanner({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mb-5 border border-red-200 bg-red-50 px-3 py-2.5 rounded-md text-sm text-red-700 flex items-start gap-2">
+    <div className="mb-5 border border-[#dfb5ae] bg-[#f7eae8] px-3.5 py-2.5 rounded-xl text-sm text-[#8d3c30] flex items-start gap-2">
       <svg aria-hidden="true" className="w-4 h-4 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path
           strokeLinecap="round"

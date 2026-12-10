@@ -31,7 +31,7 @@ const FORMATS: FormatMeta[] = [
     label: "纯文本",
     extension: ".txt",
     description: "无格式纯文本，章节标题前有空行分隔。",
-    useCase: "适合上传到部分网络小说平台、做朗读 / 校对原稿。",
+    useCase: "适合上传到部分网络小说平台、做朗读或校对原稿。",
     icon: (
       <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h7" />
@@ -140,7 +140,7 @@ export function ExportCenterClient({ novelId, disabled = false }: ExportCenterCl
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700"
+          className="rounded-xl border border-[#e2b8af] bg-[#f9e9e5] px-5 py-4 text-sm text-[#8d3c30]"
         >
           {error}
         </div>
@@ -149,61 +149,57 @@ export function ExportCenterClient({ novelId, disabled = false }: ExportCenterCl
       {lastDownload && !error && (
         <div
           role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm text-emerald-700"
+          className="rounded-xl border border-[#bdd1b2] bg-[#ebf2e6] px-5 py-4 text-sm text-[#3d5f47]"
         >
           已下载 <span className="font-semibold">{lastDownload.filename}</span>。如未自动保存，请检查浏览器下载栏。
         </div>
       )}
 
-      <div className="card bg-white p-5">
+      <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-sm">
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
           <label className="block">
-            <span className="block text-[11px] font-bold uppercase tracking-[0.18em] text-text-dim mb-2">
-              章节范围
-            </span>
+            <span className="block text-xs font-semibold text-heading mb-2">章节范围</span>
             <input
               value={range}
               onChange={(event) => setRange(event.target.value)}
               placeholder="全部章节，或输入 1-10 / 1,3,5-8"
               disabled={disabled || pending !== null}
-              className="w-full rounded-xl border border-border-strong bg-secondary/30 px-4 py-3 text-sm text-text-primary outline-none transition focus:border-primary disabled:opacity-50"
+              className="input-base text-sm py-2.5 disabled:opacity-50"
             />
           </label>
-          <label className="flex items-center gap-3 rounded-xl border border-border-strong bg-secondary/30 px-4 py-3 text-sm text-text-muted">
+          <label className="flex items-center gap-3 rounded-xl border border-border-subtle bg-paper-soft px-4 py-2.5 text-sm font-medium text-heading cursor-pointer">
             <input
               type="checkbox"
               checked={includeBible}
               onChange={(event) => setIncludeBible(event.target.checked)}
               disabled={disabled || pending !== null}
-              className="h-4 w-4 rounded border-border-strong text-primary focus:ring-primary"
+              className="h-4 w-4 rounded border-border-strong"
             />
             附带作品 Bible
           </label>
         </div>
       </div>
 
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {FORMATS.map((meta) => {
           const isPending = pending === meta.id;
           return (
             <div
               key={meta.id}
-              className="card bg-white flex flex-col gap-5 p-6 transition hover:shadow-premium hover:border-primary/20"
+              className="rounded-[1.35rem] border border-border-subtle bg-surface flex flex-col gap-4 p-6 shadow-sm transition hover:shadow-md hover:border-border-strong"
             >
-              <div className="flex items-center gap-4">
-                <div className="h-10 w-10 rounded-xl bg-secondary flex items-center justify-center text-text-secondary">
+              <div className="flex items-center gap-3.5">
+                <div className="h-10 w-10 rounded-xl bg-paper-soft border border-border-subtle flex items-center justify-center text-accent shrink-0">
                   {meta.icon}
                 </div>
-                <div className="flex flex-col">
-                  <h3 className="text-[15px] font-bold text-text-primary">{meta.label}</h3>
-                  <p className="text-[11px] font-mono text-text-dim uppercase tracking-wider">
-                    {meta.extension}
-                  </p>
+                <div className="flex flex-col min-w-0">
+                  <h3 className="font-serif text-base font-semibold text-heading">{meta.label}</h3>
+                  <p className="text-[11px] font-mono text-text-dim">{meta.extension}</p>
                 </div>
               </div>
-              <div className="flex-1 space-y-2">
-                <p className="text-sm text-text-muted leading-relaxed">{meta.description}</p>
-                <p className="text-[12px] text-text-dim leading-relaxed">{meta.useCase}</p>
+              <div className="flex-1 space-y-1.5">
+                <p className="text-sm text-text-secondary leading-relaxed">{meta.description}</p>
+                <p className="text-xs text-text-dim leading-relaxed">{meta.useCase}</p>
               </div>
               <button
                 type="button"
@@ -213,7 +209,8 @@ export function ExportCenterClient({ novelId, disabled = false }: ExportCenterCl
               >
                 {isPending ? (
                   <>
-                    <svg aria-hidden="true"
+                    <svg
+                      aria-hidden="true"
                       className="w-4 h-4 animate-spin"
                       fill="none"
                       stroke="currentColor"

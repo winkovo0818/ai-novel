@@ -2,6 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatDate } from "@/lib/format/datetime";
 
+interface NovelCardRunSummary {
+  status: string;
+  current_chapter: number;
+  total_chapters: number;
+}
+
 interface NovelCardProps {
   id: string;
   title: string;
@@ -10,10 +16,11 @@ interface NovelCardProps {
   doneCount: number;
   updatedAt: string;
   hasBible: boolean;
+  latestRun?: NovelCardRunSummary | null;
   onDelete?: (id: string) => Promise<void>;
 }
 
-export function NovelCard({ id, title, description, chapterCount, doneCount, updatedAt, hasBible, onDelete }: NovelCardProps) {
+export function NovelCard({ id, title, description, chapterCount, doneCount, updatedAt, hasBible, latestRun, onDelete }: NovelCardProps) {
   const progress = chapterCount > 0 ? Math.round((doneCount / chapterCount) * 100) : 0;
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -43,7 +50,7 @@ export function NovelCard({ id, title, description, chapterCount, doneCount, upd
   }, [onDelete, confirming, id]);
 
   return (
-    <div className="group relative bg-white border border-border-subtle rounded-2xl overflow-hidden shadow-sm transition duration-300 hover:shadow-premium hover:border-primary/20 flex flex-col h-full focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
+    <div className="group relative bg-surface border border-border-subtle rounded-[1.25rem] overflow-hidden shadow-sm transition duration-300 hover:shadow-premium hover:border-accent-bright/45 flex flex-col h-full focus-within:ring-2 focus-within:ring-accent-bright focus-within:ring-offset-2">
       {onDelete && (
         <button
           type="button"
@@ -51,8 +58,8 @@ export function NovelCard({ id, title, description, chapterCount, doneCount, upd
           disabled={deleting}
           className={`absolute top-3 right-3 z-10 h-7 w-7 rounded-full flex items-center justify-center transition-all duration-200 ${
             confirming
-              ? "bg-red-500 text-white shadow-md scale-100"
-              : "bg-white/80 text-text-dim opacity-0 group-hover:opacity-100 hover:bg-red-50 hover:text-red-500 shadow-sm border border-border-subtle"
+              ? "bg-[#a64436] text-[#fffdf8] shadow-md scale-100"
+              : "bg-surface/90 text-text-muted opacity-0 group-hover:opacity-100 hover:bg-[#f5e8e6] hover:text-[#8d3c30] shadow-sm border border-border-subtle"
           }`}
           aria-label={confirming ? "确认移入回收状态" : "删除作品"}
           title={confirming ? "再次点击确认移入回收状态" : "删除"}
@@ -71,36 +78,53 @@ export function NovelCard({ id, title, description, chapterCount, doneCount, upd
         href={`/novels/${id}`}
         className="flex flex-col flex-1 focus-visible:outline-none"
       >
-        <div className={`h-1.5 transition-colors duration-500 ${hasBible ? 'bg-primary' : 'bg-amber-400'}`} />
+        <div className={`h-1.5 transition-colors duration-300 ${hasBible ? "bg-accent-bright" : "bg-[#d4b078]"}`} />
 
         <div className="p-6 flex-1 flex flex-col">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between gap-2 mb-4">
             <span className="text-[10px] font-bold text-text-dim uppercase tracking-wider font-mono">
               #{id.slice(0, 6).toUpperCase()}
             </span>
-            {hasBible && (
-              <div className="flex items-center gap-1 px-2 py-0.5 bg-primary/5 rounded-full ring-1 ring-primary/20">
-                <span className="text-[9px] font-bold text-primary uppercase tracking-tight">World Bible</span>
-              </div>
-            )}
+            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+              {latestRun && (latestRun.status === "running" || latestRun.status === "planning") && (
+                <div className="flex items-center gap-1.5 px-2.5 py-0.5 bg-[#fbf3e6] rounded-full border border-[#b87422]/40">
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent-bright animate-pulse" />
+                  <span className="text-[10px] font-bold text-[#8a5111] whitespace-nowrap">
+                    生成中 {latestRun.current_chapter}/{latestRun.total_chapters}
+                  </span>
+                </div>
+              )}
+              {latestRun && latestRun.status === "completed" && (
+                <div className="flex items-center gap-1 px-2.5 py-0.5 bg-[#eef4ea] rounded-full border border-[#597a45]/35">
+                  <span className="text-[10px] font-bold text-[#3a552a] whitespace-nowrap">
+                    可验收
+                  </span>
+                </div>
+              )}
+              {hasBible && (
+                <div className="flex items-center gap-1 px-2.5 py-0.5 bg-[#f6ead4] rounded-full border border-[#e3c89d]">
+                  <span className="text-[10px] font-semibold text-[#7f4e16] tracking-tight whitespace-nowrap">World Bible</span>
+                </div>
+              )}
+            </div>
           </div>
 
-          <h3 className="text-lg font-serif font-bold text-text-primary group-hover:text-primary transition-colors leading-snug line-clamp-2 mb-3">
+          <h3 className="text-lg font-serif font-semibold text-heading group-hover:text-accent transition-colors leading-snug line-clamp-2 mb-3">
             {title}
           </h3>
 
           {description ? (
-            <p className="text-[13px] leading-relaxed text-text-muted line-clamp-3 mb-6">
+            <p className="text-[13px] leading-relaxed text-text-secondary line-clamp-3 mb-6">
               {description}
             </p>
           ) : null}
 
           <div className="mt-auto">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider">
-                 创作进度
+              <span className="text-[11px] font-semibold text-text-muted uppercase tracking-wider">
+                创作进度
               </span>
-              <span className="text-[11px] font-bold text-primary">
+              <span className="text-[11px] font-bold text-accent tabular-nums">
                 {progress}%
               </span>
             </div>
@@ -126,24 +150,32 @@ export function NovelCard({ id, title, description, chapterCount, doneCount, upd
             </div>
           </div>
         </div>
-
-        <div className="px-6 py-4 bg-secondary/20 border-t border-border-subtle flex items-center justify-between">
-          <span className="text-[10px] text-text-dim font-bold uppercase tracking-wider flex items-center gap-1.5">
-            <svg aria-hidden="true" className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            {formatDate(updatedAt)}
-          </span>
-          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-text-dim group-hover:text-primary transition-colors">
-            打开项目
-            <span className="h-7 w-7 rounded-full bg-white border border-border-strong flex items-center justify-center group-hover:border-primary transition">
-              <svg aria-hidden="true" className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
-              </svg>
-            </span>
-          </div>
-        </div>
       </Link>
+
+      <div className="px-5 py-3.5 bg-secondary/55 border-t border-border-subtle flex items-center justify-between gap-2">
+        <span className="text-[11px] text-text-muted font-medium flex items-center gap-1.5 whitespace-nowrap">
+          <svg aria-hidden="true" className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          {formatDate(updatedAt)}
+        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {latestRun && (
+            <Link
+              href={`/novels/${id}/ledger`}
+              className="rounded-full border border-accent-bright/45 bg-surface px-2.5 py-1 text-[11px] font-semibold text-accent hover:bg-accent hover:text-surface transition whitespace-nowrap"
+            >
+              {latestRun.status === "completed" ? "验收" : "创作手账"}
+            </Link>
+          )}
+          <Link
+            href={`/novels/${id}`}
+            className="text-[11px] font-semibold text-text-secondary hover:text-accent transition-colors whitespace-nowrap"
+          >
+            打开项目 →
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

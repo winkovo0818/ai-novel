@@ -5,10 +5,11 @@ import { prisma } from "@/lib/db";
 import { canAccessOwnerResource } from "@/lib/auth/ownership";
 import { getRequiredUserId } from "@/lib/auth/session";
 import { BibleDraftSchema, getAllChapters } from "@/lib/validation/schemas";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
 import { formatDate } from "@/lib/format/datetime";
+
 import AutoGeneratePanel from "./_components/AutoGeneratePanel";
+import { NovelSectionHeader } from "./_components/NovelSectionHeader";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -51,7 +52,7 @@ export default async function NovelDetailPage({ params }: PageProps) {
     literary: "严肃文学",
     script: "剧本",
     fanfic: "同人",
-    shortstory: "短篇集"
+    shortstory: "短篇集",
   };
   const genreMain = genreMainMap[profile?.genre_main as string] ?? "通用文学";
   const genreSub = (profile?.genre_sub as string | undefined) ?? "";
@@ -62,51 +63,66 @@ export default async function NovelDetailPage({ params }: PageProps) {
     : `/editor/${novel.id}`;
 
   return (
-    <div className="flex-1 overflow-y-auto bg-secondary/30 custom-scrollbar">
-      <div className="p-8 md:p-12 lg:p-16 max-w-7xl mx-auto min-h-full pb-32">
-        <PageHeader
-          title={novel.title}
-          description={`${genreMain}${genreSub ? ` · ${genreSub}` : ""} · 最后活跃 ${formatDate(lastEdited?.updated_at ?? novel.created_at)}`}
-          breadcrumb={[
-            { label: "我的书架", href: "/novels" },
-            { label: novel.title }
-          ]}
-          actions={
+    <div>
+      <NovelSectionHeader
+        title={novel.title}
+        description={`${genreMain}${genreSub ? ` · ${genreSub}` : ""} · 最后活跃 ${formatDate(lastEdited?.updated_at ?? novel.created_at)}`}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href={`/novels/${novel.id}/ledger`}
+              className="btn-secondary px-5 py-2 text-xs font-semibold"
+            >
+              创作手账
+            </Link>
             <Link href={editorHref} className="btn-primary gap-2 px-6">
               <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
               {lastEdited ? `继续写作 (第 ${lastEdited.chapter_index} 章)` : "开启首章创作"}
             </Link>
-          }
-        />
+          </div>
+        }
+      />
 
-        {description ? (
-          <section className="mt-10 card bg-white/80 border-border-subtle shadow-sm p-8">
-            <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim mb-4">作品简介 / STORY DESCRIPTION</h2>
-            <p className="text-base leading-8 text-text-secondary whitespace-pre-wrap">{description}</p>
-          </section>
-        ) : null}
+      {description ? (
+        <section className="rounded-[1.35rem] border border-border-subtle bg-surface p-6 md:p-7 shadow-sm">
+          <h2 className="font-serif text-base font-semibold text-heading mb-2.5">作品简介</h2>
+          <p className="text-sm md:text-base leading-8 text-text-secondary whitespace-pre-wrap">{description}</p>
+        </section>
+      ) : null}
 
-        {/* Progress row */}
-        <section className="mt-12 grid gap-6 md:grid-cols-3">
+      {/* Progress row */}
+      <section className="mt-7 grid gap-6 md:grid-cols-3">
           <StatCard
             label="全书创作进度"
             value={`${savedCount} / ${totalChapters || "—"}`}
             subValue={`目前已完结 ${doneCount} 个正式章节`}
-            icon={<svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
+            icon={
+              <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            }
           />
           <StatCard
             label="叙事圣经状态"
             value={bibleOk ? "已合成" : "未合成"}
             subValue={bibleOk ? `已规划 ${outlineChapters.length} 章完整大纲` : "尚未执行灵感合成协议"}
-            icon={<svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>}
+            icon={
+              <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+              </svg>
+            }
           />
           <StatCard
             label="最近编辑记录"
             value={lastEdited ? `第 ${lastEdited.chapter_index} 章` : "无记录"}
             subValue={lastEdited ? formatDate(lastEdited.updated_at) : "建议尽快开始首章创作"}
-            icon={<svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
+            icon={
+              <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            }
           />
         </section>
 
@@ -115,26 +131,24 @@ export default async function NovelDetailPage({ params }: PageProps) {
 
         {/* Management Grid */}
         <section className="mt-12">
-          <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim mb-6">
-            作品管理协议 / INFRASTRUCTURE
-          </h2>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <h2 className="font-serif text-xl font-semibold text-heading mb-5">作品档案与工具</h2>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <NavCard
               href={`/novels/${novel.id}/characters`}
               title="角色图谱"
-              description={bibleOk ? `${bibleParse.data.characters.length} 位活跃角色` : "需先合成 Bible"}
+              description={bibleOk ? `${bibleParse.data.characters.length} 位核心角色档案` : "需先合成 Bible"}
               icon="characters"
             />
             <NavCard
               href={`/novels/${novel.id}/relationships`}
               title="角色关系图"
-              description={bibleOk ? "Bible relations 可视化" : "需先合成 Bible"}
+              description={bibleOk ? "角色关系脉络与边辑" : "需先合成 Bible"}
               icon="relationships"
             />
             <NavCard
               href={`/novels/${novel.id}/world`}
               title="世界观规则"
-              description={bibleOk ? `${bibleParse.data.world.rules.length} 条物理/社会规则` : "需先合成 Bible"}
+              description={bibleOk ? `${bibleParse.data.world.rules.length} 条物理与社会法则` : "需先合成 Bible"}
               icon="world"
             />
             <NavCard
@@ -146,19 +160,19 @@ export default async function NovelDetailPage({ params }: PageProps) {
             <NavCard
               href={`/novels/${novel.id}/memories`}
               title="记忆库"
-              description="摘要 · 分层梗概 · RAG 片段"
+              description="摘要 · 分层梗概 · 长程记忆片段"
               icon="memory"
             />
             <NavCard
               href={`/novels/${novel.id}/timeline`}
               title="故事时间线"
-              description="事件 · 伏笔 · 关系变化"
+              description="事件 · 伏笔 · 人物关系演进"
               icon="timeline"
             />
-             <NavCard
+            <NavCard
               href={`/novels/${novel.id}/chapters`}
               title="版本管理"
-              description={`已同步 ${savedCount} 个云端草稿`}
+              description={`已同步 ${savedCount} 个云端章节`}
               icon="chapters"
             />
             <NavCard
@@ -170,34 +184,34 @@ export default async function NovelDetailPage({ params }: PageProps) {
             <NavCard
               href={`/novels/${novel.id}/export`}
               title="导出中心"
-              description="markdown · txt · docx · epub"
+              description="Markdown · TXT · DOCX · EPUB · 完整备份"
               icon="export"
             />
           </div>
         </section>
 
-        {/* Prominent Action */}
+        {/* Prominent Editorial Action */}
         <section className="mt-12">
-           <Link
+          <Link
             href={editorHref}
             aria-label={lastEdited ? `进入编辑器继续写作 ${lastEdited.title}` : "开启首章写作"}
-            className="card bg-text-primary text-white border-text-primary flex items-center justify-between gap-8 group hover:shadow-[0_32px_64px_-12px_rgba(0,0,0,0.2)] transition-[box-shadow,transform] duration-500 p-10 md:p-12"
+            className="rounded-[1.5rem] bg-slate-band text-[#fffdf8] border border-accent-bright/30 flex items-center justify-between gap-8 group hover:shadow-premium transition-[box-shadow,transform] duration-300 p-8 md:p-11"
           >
             <div className="max-w-2xl">
-              <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/50 mb-3">
-                继续您的故事 / THE NEXT CHAPTER
+              <p className="text-xs font-semibold tracking-[0.14em] text-[#e6c496] mb-2">
+                继续创作
               </p>
-              <h3 className="text-3xl md:text-4xl font-serif font-bold group-hover:translate-x-1 transition-transform duration-300 leading-tight">
+              <h3 className="text-2xl md:text-3xl font-serif font-semibold group-hover:translate-x-1 transition-transform duration-300 leading-tight">
                 {lastEdited ? `继续创作：${lastEdited.title}` : "立即开启第一章"}
               </h3>
-              <p className="text-base text-white/60 mt-4 leading-relaxed max-w-xl">
-                {lastEdited 
-                   ? `上次您停在了第 ${lastEdited.chapter_index} 章。叙事引擎已深度同步设定集，随时准备为您提供逻辑严密的灵感。` 
-                   : "万事开头难，让我们从第一行文字开始构建这个宏大的叙事世界。"}
+              <p className="text-sm md:text-base text-[#d5cec2] mt-3 leading-relaxed max-w-xl">
+                {lastEdited
+                  ? `上次您停留在第 ${lastEdited.chapter_index} 章。叙事引擎已深度同步全书设定集，可随时进入精修正文。`
+                  : "万事开头难，从第一行文字开始铺开这个自洽的叙事世界。"}
               </p>
             </div>
-            <div className="h-16 w-16 md:h-20 md:w-20 rounded-full bg-white/10 flex items-center justify-center shrink-0 group-hover:bg-white/20 transition duration-300 group-hover:rotate-12">
-              <svg aria-hidden="true" className="w-8 h-8 md:w-10 md:h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="h-14 w-14 md:h-16 md:w-16 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0 group-hover:bg-accent-bright group-hover:border-accent-bright transition duration-300">
+              <svg aria-hidden="true" className="w-7 h-7 text-[#fffdf8]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
               </svg>
             </div>
@@ -205,68 +219,67 @@ export default async function NovelDetailPage({ params }: PageProps) {
         </section>
 
         {/* History / Extra */}
-        <div className="mt-8 grid gap-8 lg:grid-cols-2">
-           <section>
-              <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim mb-6">最近编辑的章节</h2>
-              {novel.chapters.length === 0 ? (
-                <div className="card bg-white/50 border-dashed py-10 text-center">
-                   <p className="text-sm text-text-dim italic">暂无创作记录</p>
-                </div>
-              ) : (
-                <div className="card bg-white p-0 overflow-hidden divide-y divide-border-subtle shadow-sm">
-                  {novel.chapters.slice(0, 5).map((chapter) => (
-                    <Link
-                      key={chapter.id}
-                      href={`/editor/${novel.id}?chapter=${chapter.chapter_index}`}
-                      className="flex items-center gap-4 px-6 py-5 hover:bg-secondary/40 transition-colors group"
+        <div className="mt-10 grid gap-8 lg:grid-cols-2">
+          <section>
+            <h2 className="font-serif text-lg font-semibold text-heading mb-4">最近编辑的章节</h2>
+            {novel.chapters.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border-subtle bg-surface/60 py-10 text-center">
+                <p className="text-sm text-text-dim">暂无章节创作记录</p>
+              </div>
+            ) : (
+              <div className="rounded-[1.35rem] border border-border-subtle bg-surface overflow-hidden divide-y divide-border-subtle shadow-sm">
+                {novel.chapters.slice(0, 5).map((chapter) => (
+                  <Link
+                    key={chapter.id}
+                    href={`/editor/${novel.id}?chapter=${chapter.chapter_index}`}
+                    className="flex items-center gap-4 px-5 py-4 hover:bg-paper-soft transition-colors group"
+                  >
+                    <span className="text-xs font-semibold text-text-dim w-16 shrink-0 tabular-nums">
+                      第 {String(chapter.chapter_index).padStart(2, "0")} 章
+                    </span>
+                    <span className="flex-1 text-sm font-semibold text-heading group-hover:text-accent transition-colors truncate">
+                      {chapter.title}
+                    </span>
+                    <span
+                      className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold border ${
+                        chapter.status === "done"
+                          ? "bg-[#ebf2e6] text-[#3d5f47] border-[#bdd1b2]"
+                          : "bg-secondary text-text-dim border-border-subtle"
+                      }`}
                     >
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-text-dim w-16">
-                        U-{String(chapter.chapter_index).padStart(2, "0")}
-                      </span>
-                      <span className="flex-1 text-sm font-bold text-text-primary group-hover:text-primary transition-colors truncate">
-                        {chapter.title}
-                      </span>
-                      <span
-                        className={`text-[9px] px-2 py-0.5 rounded font-bold uppercase tracking-wider ${
-                          chapter.status === "done"
-                            ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
-                            : "bg-secondary text-text-dim border border-border-subtle"
-                        }`}
-                      >
-                        {chapter.status === "done" ? "Done" : "Draft"}
-                      </span>
-                      <svg aria-hidden="true" className="w-4 h-4 text-text-dim opacity-0 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                      </svg>
-                    </Link>
-                  ))}
+                      {chapter.status === "done" ? "已完结" : "草稿"}
+                    </span>
+                    <svg aria-hidden="true" className="w-4 h-4 text-text-dim opacity-40 group-hover:opacity-100 group-hover:text-accent transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section>
+            <h2 className="font-serif text-lg font-semibold text-heading mb-4">AI 调用日志</h2>
+            <Link
+              href={`/novels/${novel.id}/history`}
+              className="rounded-[1.35rem] border border-border-subtle bg-surface p-6 hover:border-accent-bright/45 hover:shadow-md transition flex items-center justify-between shadow-sm group"
+            >
+              <div className="flex items-center gap-4">
+                <div className="h-11 w-11 rounded-xl bg-paper-soft border border-border-subtle flex items-center justify-center text-accent group-hover:bg-accent group-hover:text-[#fffdf8] transition">
+                  <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
                 </div>
-              )}
-           </section>
-           
-           <section>
-              <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim mb-6">AI 调用历史</h2>
-              <Link
-                href={`/novels/${novel.id}/history`}
-                className="card bg-white hover:border-primary/30 transition flex items-center justify-between shadow-sm group"
-              >
-                 <div className="flex items-center gap-4">
-                    <div className="h-10 w-10 rounded-xl bg-secondary flex items-center justify-center text-text-secondary group-hover:bg-primary group-hover:text-white transition">
-                       <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                       </svg>
-                    </div>
-                    <div>
-                       <h3 className="text-sm font-bold text-text-primary uppercase tracking-tight">查看完整日志</h3>
-                       <p className="text-[11px] text-text-dim uppercase tracking-wider mt-0.5">Audit AI Activity</p>
-                    </div>
-                 </div>
-                 <svg aria-hidden="true" className="w-5 h-5 text-text-dim" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                 </svg>
-              </Link>
-           </section>
-        </div>
+                <div>
+                  <h3 className="font-serif text-base font-semibold text-heading">查看完整调用日志</h3>
+                  <p className="text-xs text-text-muted mt-0.5">追踪各 Agent 的耗时、Token 与成本明细</p>
+                </div>
+              </div>
+              <svg aria-hidden="true" className="w-5 h-5 text-text-dim group-hover:text-accent group-hover:translate-x-0.5 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+              </svg>
+            </Link>
+          </section>
       </div>
     </div>
   );
@@ -305,15 +318,15 @@ function NavCard({
   return (
     <Link
       href={href}
-      className="group card bg-white transition hover:shadow-premium hover:border-primary/20 hover:-translate-y-1 p-6"
+      className="group rounded-[1.35rem] border border-border-subtle bg-surface p-6 shadow-sm transition hover:shadow-md hover:border-accent-bright/45 hover:-translate-y-0.5"
     >
-      <div className="h-10 w-10 rounded-xl flex items-center justify-center mb-4 bg-secondary text-text-dim group-hover:bg-primary group-hover:text-white transition shadow-sm">
+      <div className="h-10 w-10 rounded-xl flex items-center justify-center mb-4 bg-paper-soft border border-border-subtle text-accent group-hover:bg-accent group-hover:text-[#fffdf8] transition">
         <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={iconPaths[icon]} />
         </svg>
       </div>
-      <h3 className="text-[15px] font-bold text-text-primary mb-1">{title}</h3>
-      <p className="text-[11px] text-text-dim font-medium uppercase tracking-tight leading-snug">{description}</p>
+      <h3 className="font-serif text-base font-semibold text-heading mb-1">{title}</h3>
+      <p className="text-xs text-text-muted leading-snug">{description}</p>
     </Link>
   );
 }

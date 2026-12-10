@@ -17,7 +17,7 @@ export default function StoryProgressPanel({ novelId, refreshKey }: { novelId: s
   }, [novelId, refreshKey]);
   if (!view && !error) return null;
   const arc = view?.volume_arc;
-  return <section className="mt-8 card bg-white/80" aria-label="连载剧情进度">
+  return <section className="mt-8 card bg-surface" aria-label="连载剧情进度">
     <h3 className="text-lg font-serif font-bold mb-4">连载剧情进度</h3>
     {error && <p className="text-sm text-amber-700">{error}</p>}
     {!!view?.stale_records && <p className="text-sm text-amber-700 mb-4">历史正文已修改，相关剧情状态需要重新校准。</p>}

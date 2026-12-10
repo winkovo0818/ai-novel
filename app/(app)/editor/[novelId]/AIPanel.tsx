@@ -111,7 +111,7 @@ function InstructionInput({
             : "描述你想怎么改，或选中文字后输入指令…"
         }
         disabled={loading || !onReviseWithInstruction}
-        className="w-full bg-white border border-border-strong rounded-2xl px-5 py-4 pr-12 text-sm text-text-primary placeholder:text-text-dim/50 focus:outline-none focus:ring-0 focus:border-accent/40 focus:shadow-[0_0_0_3px_rgba(99,102,241,0.08)] transition-all duration-200 disabled:opacity-40"
+        className="w-full bg-surface border border-border-strong rounded-2xl px-5 py-4 pr-12 text-sm text-text-primary placeholder:text-text-dim/60 focus:outline-none focus:ring-0 focus:border-accent-bright/60 focus:shadow-[0_0_0_3px_rgba(184,116,34,0.12)] transition-all duration-200 disabled:opacity-40"
       />
       <button
         onClick={handleSubmit}
@@ -279,7 +279,7 @@ export function AIPanel({
                 className={`w-full py-4 rounded-2xl text-sm font-bold transition-all duration-300 active:scale-[0.98] ${
                   isDrafting
                     ? "bg-secondary text-text-muted cursor-wait"
-                    : "bg-text-primary text-white hover:bg-accent hover:shadow-[0_8px_32px_-8px_rgba(99,102,241,0.35)]"
+                    : "bg-primary text-[#fffdf8] hover:bg-accent hover:shadow-[0_8px_28px_-8px_rgba(154,95,24,0.42)]"
                 }`}
               >
                 {isDrafting ? (

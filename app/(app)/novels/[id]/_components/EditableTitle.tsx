@@ -62,7 +62,7 @@ export function EditableTitle({ novelId, initialTitle }: { novelId: string; init
             onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") cancel(); }}
             maxLength={120}
             autoFocus
-            className="text-3xl md:text-4xl font-bold tracking-tight text-text-primary bg-white border border-accent/40 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-accent/30 w-full max-w-2xl"
+            className="text-3xl md:text-4xl font-serif font-semibold tracking-tight text-heading bg-surface border border-accent-bright/50 rounded-xl px-3.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-accent-bright/25 w-full max-w-2xl"
             disabled={saving}
           />
           <button

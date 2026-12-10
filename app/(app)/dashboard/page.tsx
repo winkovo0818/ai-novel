@@ -20,12 +20,12 @@ export default async function DashboardPage() {
   }
 
   const userNovelIds = await prisma.novel
-    .findMany({ where: { user_id: userId }, select: { id: true } })
+    .findMany({ where: { user_id: userId, deleted_at: null }, select: { id: true } })
     .then((rows) => rows.map((r) => r.id));
 
-  const [novels, generations, ownedFailedJobs, monthlyUsage] = await Promise.all([
+  const [novels, generations, ownedFailedJobs, monthlyUsage, attentionRuns] = await Promise.all([
     prisma.novel.findMany({
-      where: { user_id: userId },
+      where: { user_id: userId, deleted_at: null },
       include: {
         chapters: {
           select: { id: true, chapter_index: true, title: true, status: true, updated_at: true },
@@ -55,6 +55,17 @@ export default async function DashboardPage() {
       _sum: { token_in: true, token_out: true, cost_cny: true },
       _count: true,
     }),
+    userNovelIds.length === 0 || !prisma.novelGenerationRun
+      ? Promise.resolve([])
+      : prisma.novelGenerationRun.findMany({
+          where: {
+            user_id: userId,
+            novel_id: { in: userNovelIds },
+            status: { in: ["planning", "running", "paused", "needs_review"] },
+          },
+          orderBy: { updated_at: "desc" },
+          take: 5,
+        }),
   ]);
 
   const recentNovels = [...novels]
@@ -74,11 +85,26 @@ export default async function DashboardPage() {
     .sort((a, b) => b.updated_at.getTime() - a.updated_at.getTime())
     .slice(0, 5);
 
+  const novelTitles = new Map(novels.map((n) => [n.id, n.title]));
+  const activeAutopilotRun =
+    attentionRuns.find((r) => r.status === "running" || r.status === "planning")
+    ?? attentionRuns[0]
+    ?? null;
+
   const suggestion = nextStepSuggestion({
     novels: novels.length,
     failedJobs: ownedFailedJobs.length,
     pendingChapters: pendingChapters.length,
     recentNovel: recentNovels[0],
+    activeRun: activeAutopilotRun
+      ? {
+          novel_id: activeAutopilotRun.novel_id,
+          novel_title: novelTitles.get(activeAutopilotRun.novel_id) ?? "全自动连载",
+          status: activeAutopilotRun.status,
+          current_chapter: activeAutopilotRun.current_chapter,
+          total_chapters: activeAutopilotRun.total_chapters,
+        }
+      : null,
   });
 
   const monthlyCost = monthlyUsage._sum.cost_cny ?? 0;
@@ -91,12 +117,17 @@ export default async function DashboardPage() {
           title="创作工作台"
           description="查看最近作品、待继续章节和本月用量。"
           actions={
-            <Link href="/new" className="btn-primary gap-2 px-6">
-              <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              新建文学作品
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/new" className="rounded-full border border-border-strong/70 bg-surface px-4 py-2 text-xs font-semibold text-text-secondary hover:text-heading hover:border-border-strong transition">
+                分步向导
+              </Link>
+              <Link href="/autopilot" className="btn-primary gap-2 px-6">
+                <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                一句话写书
+              </Link>
+            </div>
           }
         />
 
@@ -107,27 +138,27 @@ export default async function DashboardPage() {
               <Link
                 href={suggestion.href}
                 aria-label={`下一步建议: ${suggestion.title}. ${suggestion.detail}`}
-                className="card glass-panel bg-text-primary text-white border-transparent flex items-center justify-between gap-8 h-full group hover:shadow-[0_32px_64px_-16px_rgba(99,102,241,0.3)] transition-all duration-500 hover:-translate-y-1 relative overflow-hidden"
+                className="card bg-[#1f232c] text-[#f8f2e8] border border-[#c7a25c]/25 flex items-center justify-between gap-8 h-full group hover:shadow-[0_28px_56px_-14px_rgba(31,35,44,0.38)] transition-all duration-300 hover:-translate-y-0.5 relative overflow-hidden"
               >
-                {/* Animated glow effect */}
-                <div className="absolute inset-0 bg-gradient-to-r from-accent/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
-                
+                {/* Warm brass glow effect */}
+                <div className="absolute inset-0 bg-gradient-to-r from-[#b87422]/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+
                 <div className="flex-1 relative z-10">
-                  <div className="inline-flex items-center gap-2 px-2 py-0.5 bg-white/10 rounded-md mb-4 border border-white/5">
-                     <span className="h-1 w-1 rounded-full bg-accent animate-pulse" />
-                     <p className="text-[9px] font-bold uppercase tracking-[0.2em] opacity-80">
+                  <div className="inline-flex items-center gap-2 px-2.5 py-0.5 bg-white/10 rounded-full mb-4 border border-[#c7a25c]/25">
+                     <span className="h-1.5 w-1.5 rounded-full bg-[#c89252] animate-pulse" />
+                     <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#e7d4b5]">
                        下一步建议
                      </p>
                   </div>
-                  <h3 className="text-3xl font-serif font-bold group-hover:translate-x-1 transition-transform duration-500 leading-tight">
+                  <h3 className="text-3xl font-serif font-semibold text-[#f8f2e8] group-hover:translate-x-1 transition-transform duration-300 leading-tight">
                     {suggestion.title}
                   </h3>
-                  <p className="text-sm opacity-60 mt-4 leading-relaxed max-w-md">
+                  <p className="text-sm text-[#cfc6b8] mt-4 leading-relaxed max-w-md">
                     {suggestion.detail}
                   </p>
                 </div>
-                <div className="h-20 w-20 rounded-full bg-white/10 flex items-center justify-center shrink-0 group-hover:bg-accent transition-all duration-500 group-hover:scale-110 shadow-inner relative z-10 border border-white/5">
-                  <svg aria-hidden="true" className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="h-20 w-20 rounded-full bg-white/10 flex items-center justify-center shrink-0 group-hover:bg-[#b87422] transition-all duration-300 group-hover:scale-105 shadow-inner relative z-10 border border-[#c7a25c]/25">
+                  <svg aria-hidden="true" className="w-9 h-9 text-[#f8f2e8]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
                   </svg>
                 </div>
@@ -376,14 +407,33 @@ interface SuggestionInput {
   failedJobs: number;
   pendingChapters: number;
   recentNovel?: { id: string; title: string };
+  activeRun?: {
+    novel_id: string;
+    novel_title: string;
+    status: string;
+    current_chapter: number;
+    total_chapters: number;
+  } | null;
 }
 
 function nextStepSuggestion(input: SuggestionInput): { title: string; detail: string; href: string } | null {
+  if (input.activeRun) {
+    const isRunning = input.activeRun.status === "running" || input.activeRun.status === "planning";
+    return {
+      title: isRunning
+        ? `正在创作《${input.activeRun.novel_title}》`
+        : `继续处理《${input.activeRun.novel_title}》`,
+      detail: isRunning
+        ? `后台已推进至 ${input.activeRun.current_chapter}/${input.activeRun.total_chapters} 章，点击立即回到创作手账实时观看。`
+        : `当前任务处于暂停或待处理状态（${input.activeRun.current_chapter}/${input.activeRun.total_chapters} 章），可前往创作手账恢复继续。`,
+      href: `/novels/${input.activeRun.novel_id}/ledger`,
+    };
+  }
   if (input.novels === 0) {
     return {
-      title: "创建第一部作品",
-      detail: "从题材和灵感开始，先生成一份可编辑的设定和大纲。",
-      href: "/new",
+      title: "一句话开启第一部作品",
+      detail: "写下核心脑洞并选择篇幅，后台自动完成设定、大纲、写稿与质检自愈。",
+      href: "/autopilot",
     };
   }
   if (input.failedJobs > 0) {

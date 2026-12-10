@@ -55,13 +55,13 @@ interface StartConfig {
 /* ------------------------------------------------------------------ */
 
 const STATUS_META: Record<RunStatus, { label: string; dot: string; ring: string }> = {
-  planning: { label: "大纲规划中", dot: "bg-violet-500", ring: "ring-violet-200" },
-  running: { label: "自动生成中", dot: "bg-blue-500 animate-pulse", ring: "ring-blue-200" },
-  paused: { label: "已暂停", dot: "bg-amber-500", ring: "ring-amber-200" },
-  needs_review: { label: "需人工审核", dot: "bg-orange-500", ring: "ring-orange-200" },
-  completed: { label: "已完成", dot: "bg-emerald-500", ring: "ring-emerald-200" },
-  failed: { label: "失败", dot: "bg-red-500", ring: "ring-red-200" },
-  cancelled: { label: "已取消", dot: "bg-zinc-400", ring: "ring-zinc-200" },
+  planning: { label: "大纲规划中", dot: "bg-[#9a5f18]", ring: "ring-[#d9b88c] bg-[#f8ecda]" },
+  running: { label: "自动生成中", dot: "bg-[#b87422] animate-pulse", ring: "ring-[#d9b88c] bg-[#f8ecda]" },
+  paused: { label: "已暂停", dot: "bg-[#b87422]", ring: "ring-[#e4dacb] bg-paper-soft" },
+  needs_review: { label: "需人工审核", dot: "bg-[#b65d4c]", ring: "ring-[#e2b8af] bg-[#f9e9e5]" },
+  completed: { label: "已完成", dot: "bg-[#597a45]", ring: "ring-[#bdd1b2] bg-[#ebf2e6]" },
+  failed: { label: "失败", dot: "bg-[#8d3c30]", ring: "ring-[#e2b8af] bg-[#f9e9e5]" },
+  cancelled: { label: "已取消", dot: "bg-[#7c7266]", ring: "ring-[#d7ccbc] bg-[#efe9df]" },
 };
 
 function isActive(status: RunStatus): boolean {
@@ -212,7 +212,7 @@ export default function AutoGeneratePanel({ novelId }: Props) {
   /* ---- initial loading ---- */
   if (loading) {
     return (
-      <section className="mt-12 card bg-white/60 animate-pulse">
+      <section className="mt-10 card bg-surface min-h-[124px] animate-pulse">
         <div className="h-6 w-48 bg-secondary rounded mb-4" />
         <div className="h-4 w-72 bg-secondary rounded" />
       </section>
@@ -220,16 +220,16 @@ export default function AutoGeneratePanel({ novelId }: Props) {
   }
 
   return (
-    <section className="mt-12">
-      <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim mb-6">
-        全自动生成引擎 / AUTO-PILOT
+    <section className="mt-10">
+      <h2 className="font-serif text-xl font-semibold text-heading mb-4">
+        全自动生成引擎
       </h2>
 
       {/* Error toast */}
       {error && (
-        <div className="mb-6 px-5 py-3 rounded-2xl bg-red-50 border border-red-100 text-sm text-red-600 flex items-center justify-between">
+        <div className="mb-6 px-5 py-3 rounded-2xl bg-[#f9e9e5] border border-[#e2b8af] text-sm text-[#8d3c30] flex items-center justify-between">
           <span>{error}</span>
-          <button onClick={() => setError(null)} className="text-red-400 hover:text-red-600 ml-4 font-bold">
+          <button onClick={() => setError(null)} className="text-[#8d3c30] hover:opacity-70 ml-4 font-bold">
             ×
           </button>
         </div>
@@ -237,7 +237,7 @@ export default function AutoGeneratePanel({ novelId }: Props) {
 
       {/* ---- No active run: launch card ---- */}
       {!run && (
-        <div className="card bg-white/80 border-dashed hover:border-accent/30 hover:shadow-premium transition-all duration-500 group">
+        <div className="card bg-surface border-dashed hover:border-accent-bright/45 hover:shadow-md transition-all duration-300 group">
           {!showForm ? (
             <div className="flex items-center justify-between">
               <div>
@@ -270,7 +270,7 @@ export default function AutoGeneratePanel({ novelId }: Props) {
 
       {/* ---- Active run ---- */}
       {run && meta && (
-        <div className="card bg-white/80 shadow-sm">
+        <div className="card bg-surface shadow-sm">
           {/* Status header */}
           <div className="flex items-center justify-between mb-8">
             <div className="flex items-center gap-4">
@@ -300,14 +300,12 @@ export default function AutoGeneratePanel({ novelId }: Props) {
               <span>生成进度</span>
               <span>{progressPct}%</span>
             </div>
-            <div className="h-2 bg-secondary rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-1000 ease-[cubic-bezier(0.23,1,0.32,1)] ${
-                  run.status === "completed" ? "bg-emerald-500" : "bg-accent"
-                }`}
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
+            <progress
+              value={progressPct}
+              max={100}
+              aria-label="生成进度"
+              className={`ledger-progress ${run.status === "completed" ? "ledger-progress--done" : ""}`}
+            />
             <div className="flex justify-between mt-2 text-[10px] text-text-dim">
               <span>已入库 {run.done_chapters} 章</span>
               <span>目标 {run.total_chapters} 章</span>
@@ -610,8 +608,8 @@ function StartForm({
               onClick={() => setCheckpoint(opt.value)}
               className={`px-4 py-2 rounded-full text-xs font-bold transition-all duration-200 ${
                 checkpoint === opt.value
-                  ? "bg-text-primary text-white shadow-md"
-                  : "bg-secondary text-text-dim hover:bg-white hover:text-text-primary border border-transparent hover:border-border-subtle"
+                  ? "bg-primary text-surface shadow-xs"
+                  : "bg-paper-soft text-text-secondary hover:bg-surface hover:text-heading border border-border-subtle"
               }`}
             >
               {opt.label}

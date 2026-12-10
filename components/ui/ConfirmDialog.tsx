@@ -82,7 +82,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       {active && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 px-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#181511]/45 backdrop-blur-[2px] px-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) close(false);
           }}
@@ -91,16 +91,16 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           aria-labelledby="confirm-dialog-title"
           aria-describedby={active.message ? "confirm-dialog-description" : undefined}
         >
-          <div className="w-full max-w-md rounded-xl bg-white shadow-2xl border border-border-strong/40 overflow-hidden animate-fade-in">
+          <div className="w-full max-w-md rounded-[1.25rem] bg-surface shadow-premium border border-border-strong overflow-hidden animate-fade-in">
             <div className="px-6 pt-5 pb-3">
               <h2
                 id="confirm-dialog-title"
-                className="text-lg font-bold text-text-primary tracking-tight"
+                className="text-lg font-serif font-semibold text-heading tracking-tight"
               >
                 {active.title}
               </h2>
               {active.message && (
-                <p 
+                <p
                   id="confirm-dialog-description"
                   className="mt-2 text-sm text-text-secondary leading-relaxed whitespace-pre-line max-h-[60vh] overflow-y-auto"
                 >
@@ -108,12 +108,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 </p>
               )}
             </div>
-            <div className="px-6 py-4 bg-secondary/30 flex justify-end gap-2 border-t border-border-strong/40">
+            <div className="px-6 py-4 bg-secondary/60 flex justify-end gap-2.5 border-t border-border-subtle">
               <button
                 ref={cancelBtnRef}
                 type="button"
                 onClick={() => close(false)}
-                className="px-4 py-2 text-sm font-medium text-text-secondary hover:text-text-primary rounded-lg hover:bg-secondary transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                className="px-4 py-2 text-sm font-semibold text-text-secondary hover:text-text-primary rounded-full hover:bg-secondary transition-colors focus-visible:ring-2 focus-visible:ring-accent-bright focus-visible:outline-none"
               >
                 {active.cancelLabel ?? "取消"}
               </button>
@@ -121,10 +121,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 ref={confirmBtnRef}
                 type="button"
                 onClick={() => close(true)}
-                className={`px-4 py-2 text-sm font-medium rounded-lg shadow-sm transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
+                className={`px-5 py-2 text-sm font-semibold rounded-full shadow-sm transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none ${
                   active.danger
-                    ? "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500"
-                    : "bg-text-primary text-white hover:bg-text-primary/90"
+                    ? "bg-[#a64436] text-[#fffdf8] hover:bg-[#8d382c] focus-visible:ring-[#a64436]"
+                    : "bg-primary text-[#fffdf8] hover:bg-primary-hover focus-visible:ring-accent-bright"
                 }`}
               >
                 {active.confirmLabel ?? "确定"}

@@ -2,9 +2,9 @@ import Link from "next/link";
 
 export function NoBible({ novelId, title, hint }: { novelId: string; title: string; hint: string }) {
   return (
-    <div className="flex-1 overflow-y-auto bg-secondary/20 p-12">
-      <div className="max-w-2xl mx-auto card bg-white text-center py-16">
-        <h2 className="text-xl font-serif font-bold text-text-primary mb-2">{title}</h2>
+    <div className="py-10">
+      <div className="max-w-2xl mx-auto card bg-surface text-center py-16">
+        <h2 className="text-xl font-serif font-semibold text-heading mb-2">{title}</h2>
         <p className="text-sm text-text-secondary mb-6">
           这本书还没有 Bible，需要先完成创建流程才能{hint}。
         </p>

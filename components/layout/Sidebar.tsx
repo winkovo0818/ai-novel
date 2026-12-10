@@ -15,7 +15,7 @@ const mainNavItems = [
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
     </svg>
   )},
-  { name: "新建作品", href: "/new", icon: (
+  { name: "一句话写书", href: "/autopilot", icon: (
     <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4v16m8-8H4" />
     </svg>
@@ -78,29 +78,31 @@ export function Sidebar({ defaultCollapsed = false }: { defaultCollapsed?: boole
       <Link
         key={item.href}
         href={item.href}
-        className={`relative flex items-center rounded-xl transition-all duration-500 group overflow-hidden ${isCollapsed ? "justify-center h-12" : "px-4 py-2.5 gap-3.5"} ${
-          isActive 
-            ? "bg-white text-accent shadow-premium ring-1 ring-accent/10" 
-            : "text-text-secondary hover:bg-white/80 hover:text-text-primary"
+        aria-label={item.name}
+        title={isCollapsed ? item.name : undefined}
+        className={`relative flex items-center rounded-xl transition-all duration-300 group overflow-hidden ${isCollapsed ? "justify-center min-h-12" : "px-3.5 py-2.5 gap-3.5"} ${
+          isActive
+            ? "bg-surface text-text-primary border border-border-subtle shadow-sm"
+            : "text-text-secondary border border-transparent hover:bg-surface/75 hover:text-text-primary"
         }`}
       >
         {isActive && (
-          <div className="absolute inset-0 bg-gradient-to-r from-accent/5 to-transparent opacity-50" />
+          <div className="absolute inset-0 bg-gradient-to-r from-accent-soft to-transparent opacity-80" />
         )}
-        
-        <span className={`relative z-10 ${isActive ? "text-accent" : "text-text-dim group-hover:text-accent"} transition-all duration-500 group-hover:scale-110 shrink-0`}>
+
+        <span className={`relative z-10 ${isActive ? "text-accent" : "text-text-dim group-hover:text-accent"} transition-colors duration-300 shrink-0`}>
           {item.icon}
         </span>
         {!isCollapsed && (
-          <span className={`relative z-10 text-[13.5px] font-bold tracking-tight animate-fade-in whitespace-nowrap overflow-hidden transition-colors duration-500 ${isActive ? "text-text-primary" : "group-hover:text-text-primary"}`}>
+          <span className={`relative z-10 text-[13.5px] font-bold tracking-tight animate-fade-in whitespace-nowrap overflow-hidden transition-colors duration-300 ${isActive ? "text-heading" : "group-hover:text-text-primary"}`}>
             {item.name}
           </span>
         )}
         {isActive && !isCollapsed && (
-          <div className="ml-auto w-1.5 h-1.5 rounded-full bg-accent shadow-[0_0_8px_rgba(99,102,241,0.6)] relative z-10" />
+          <div className="ml-auto w-1.5 h-1.5 rounded-full bg-accent-bright relative z-10" />
         )}
         {isCollapsed && isActive && (
-          <div className="absolute right-1 top-1/2 -translate-y-1/2 w-1 h-5 rounded-full bg-accent shadow-[0_0_8px_rgba(99,102,241,0.4)]" />
+          <div className="absolute right-1 top-1/2 -translate-y-1/2 w-1 h-5 rounded-full bg-accent-bright" />
         )}
       </Link>
     );
@@ -131,11 +133,11 @@ export function Sidebar({ defaultCollapsed = false }: { defaultCollapsed?: boole
 
       <div className="h-24 flex-shrink-0 flex items-center px-6">
         <div className={`flex items-center transition-[justify-content,gap] duration-300 ${isCollapsed ? "w-full justify-center" : "gap-3.5"}`}>
-          <div className="h-9 w-9 rounded-xl bg-text-primary flex items-center justify-center text-white font-serif font-bold text-base shadow-premium shrink-0">Iw</div>
+          <div className="h-9 w-9 rounded-[10px] paper-seal flex items-center justify-center font-serif font-bold text-base shrink-0">Iw</div>
           {!isCollapsed && (
             <div className="flex flex-col animate-fade-in whitespace-nowrap overflow-hidden">
-              <span className="text-[14px] font-bold tracking-tight text-text-primary leading-none">Inkweft</span>
-              <span className="text-[10px] font-medium text-text-dim tracking-wider mt-1 uppercase">Novel Workbench</span>
+              <span className="text-[15px] font-serif font-semibold tracking-tight text-heading leading-none">Inkweft</span>
+              <span className="text-[10px] font-medium text-text-muted tracking-wider mt-1 uppercase">Novel Workbench</span>
             </div>
           )}
         </div>
@@ -151,21 +153,21 @@ export function Sidebar({ defaultCollapsed = false }: { defaultCollapsed?: boole
         {adminNavItems.map(renderNavItem)}
       </nav>
 
-      <div className="mt-auto flex-shrink-0 p-4 border-t border-border-subtle/30 bg-white">
+      <div className="mt-auto flex-shrink-0 p-4 border-t border-border-subtle bg-paper-soft/90">
         {!isCollapsed && (
-          <div className="bg-secondary/30 rounded-2xl p-4 border border-border-subtle shadow-sm mb-4 animate-fade-in">
-             <div className="flex items-center gap-2 mb-2">
-               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
+          <div className="bg-secondary/65 rounded-xl p-4 border border-border-subtle mb-3 animate-fade-in">
+             <div className="flex items-center gap-2 mb-1.5">
+               <div className="w-1.5 h-1.5 rounded-full bg-[#597a45]" />
                <span className="text-[10px] font-bold text-text-secondary uppercase tracking-wider">系统就绪</span>
              </div>
-             <p className="text-[11px] text-text-muted leading-relaxed">AI 协同引擎已连接，实时创作服务运行中。</p>
+             <p className="text-[11px] text-text-muted leading-relaxed">档案记忆与协作引擎运行中。</p>
           </div>
         )}
 
         <div className="flex flex-col gap-2">
           <button
             onClick={handleLogout}
-            className={`flex items-center rounded-xl text-text-dim hover:bg-red-50 hover:text-red-500 transition-[background-color,color] duration-200 text-left font-semibold text-[13px] group ${isCollapsed ? "justify-center h-12" : "px-4 py-2.5 gap-3.5 w-full"}`}
+            className={`flex items-center rounded-xl text-text-muted hover:bg-[#f5e8e6] hover:text-[#8d3c30] transition-[background-color,color] duration-200 text-left font-semibold text-[13px] group ${isCollapsed ? "justify-center min-h-11" : "px-3.5 py-2.5 gap-3.5 w-full"}`}
           >
             <svg aria-hidden="true" className="w-5 h-5 opacity-50 group-hover:opacity-100 transition-opacity shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />

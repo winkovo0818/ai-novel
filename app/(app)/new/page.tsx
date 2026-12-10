@@ -374,7 +374,7 @@ export default function NewPage() {
         <header className="mx-auto mb-4 flex max-w-[1320px] flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <div className="mb-3 flex items-center gap-3 text-[10px] font-black uppercase tracking-[0.22em] text-text-muted">
-              <span className="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_0_6px_rgba(99,102,241,0.10)]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-accent-bright shadow-[0_0_0_6px_rgba(184,116,34,0.14)]" />
               Inkweft / 新作品向导
             </div>
             <h1 className="text-4xl font-serif leading-none tracking-normal text-text-primary sm:text-5xl">
@@ -998,7 +998,7 @@ function Step1() {
         <div className="flex max-h-none flex-col overflow-hidden rounded-xl border border-border-subtle bg-white/85 shadow-[0_14px_40px_rgba(36,31,24,0.055)] backdrop-blur lg:max-h-[calc(100vh-7rem)]">
           <header className="border-b border-border-subtle bg-secondary/55 p-4">
             <div className="flex items-center gap-3 text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-              <span className="h-2 w-2 rounded-full bg-accent shadow-[0_0_0_6px_rgba(99,102,241,0.12)]" />
+              <span className="h-2 w-2 rounded-full bg-accent-bright shadow-[0_0_0_6px_rgba(184,116,34,0.15)]" />
               AI 灵感助手
             </div>
             <h2 className="mt-2 font-serif text-xl font-normal tracking-normal text-text-primary">

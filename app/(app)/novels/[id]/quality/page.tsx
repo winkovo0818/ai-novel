@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { computeQualityTrend } from "@/lib/evals/qualityTrend";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/StatusStates";
 import { BibleDraftSchema, getAllChapters } from "@/lib/validation/schemas";
+
+import { NovelSectionHeader } from "../_components/NovelSectionHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -11,22 +12,14 @@ interface Props {
   params: Promise<{ id: string }>;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Data fetching                                                      */
-/* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
-/*  Dimension labels                                                    */
-/* ------------------------------------------------------------------ */
-
 const DIM_LABELS: Record<string, string> = {
   continuity: "连贯性",
-  logic: "逻辑",
+  logic: "因果逻辑",
   character_consistency: "角色一致",
   plot_progress: "情节推进",
   world_rules: "世界观",
-  ai_voice: "AI腔",
-  prose_readability: "文笔",
+  ai_voice: "去 AI 腔",
+  prose_readability: "文笔可读性",
 };
 
 const DIM_ORDER = [
@@ -39,32 +32,29 @@ const DIM_ORDER = [
   "prose_readability",
 ];
 
-/* ------------------------------------------------------------------ */
-/*  Color helpers                                                      */
-/* ------------------------------------------------------------------ */
+function scoreFillHex(pct: number): string {
+  if (pct >= 85) return "#597a45";
+  if (pct >= 70) return "#b87422";
+  return "#b65d4c";
+}
 
-function scoreColor(pct: number): string {
-  if (pct >= 85) return "bg-emerald-500";
-  if (pct >= 70) return "bg-amber-500";
-  return "bg-red-500";
+function scoreProgressVariant(pct: number): string {
+  if (pct >= 85) return "ledger-progress--done";
+  if (pct >= 70) return "ledger-progress--warn";
+  return "ledger-progress--risk";
 }
 
 function trendIcon(trend: string): string {
-  if (trend === "improving") return "↑ 上升";
-  if (trend === "declining") return "↓ 下降";
-  return "→ 持平";
+  if (trend === "improving") return "↑ 稳步提升";
+  if (trend === "declining") return "↓ 略有回落";
+  return "→ 保持平稳";
 }
 
 function trendColor(trend: string): string {
-  if (trend === "improving") return "text-emerald-600";
-  if (trend === "declining") return "text-red-500";
-  return "text-text-dim";
+  if (trend === "improving") return "text-[#3d5f47]";
+  if (trend === "declining") return "text-[#8d3c30]";
+  return "text-text-secondary";
 }
-
-/* ------------------------------------------------------------------ */
-/*  Page                                                               */
-/* ------------------------------------------------------------------ */
-
 
 export default async function QualityPage({ params }: Props) {
   const { id } = await params;
@@ -76,7 +66,7 @@ export default async function QualityPage({ params }: Props) {
 
   if (!novel) {
     return (
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-8">
+      <div className="py-10">
         <EmptyState title="作品未找到" description="该作品可能已被删除。" />
       </div>
     );
@@ -84,35 +74,36 @@ export default async function QualityPage({ params }: Props) {
 
   const bibleOk = BibleDraftSchema.safeParse(novel.bible?.content);
   const totalChapters = bibleOk.success ? getAllChapters(bibleOk.data).length : 0;
-
   const trend = await computeQualityTrend(id);
 
-  return (
-    <div className="flex-1 overflow-y-auto bg-secondary/30 custom-scrollbar">
-      <div className="p-8 md:p-12 lg:p-16 max-w-7xl mx-auto min-h-full pb-32">
-        <PageHeader
-          title="写作质量"
-          description={`${novel.title} · ${totalChapters} 章大纲 · ${novel.chapters.length} 章已完成`}
-          breadcrumb={[
-            { label: "我的书架", href: "/novels" },
-            { label: novel.title, href: `/novels/${id}` },
-            { label: "写作质量" },
-          ]}
-          actions={
-            <Link href={`/novels/${id}`} className="btn-secondary gap-2">
-              <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-              返回作品
-            </Link>
-          }
-        />
+  // Chart geometry constants (rendered cleanly via SVG attributes, zero inline style={})
+  const chartPadLeft = 36;
+  const chartPadRight = 18;
+  const chartTop = 18;
+  const chartPlotHeight = 148;
+  const chartHeight = 200;
+  const windowCount = trend && !trend.coldStart ? trend.windows.length : 0;
+  const barSlot = windowCount > 0 ? Math.max(30, Math.min(54, Math.floor(680 / windowCount))) : 40;
+  const chartWidth = Math.max(560, chartPadLeft + chartPadRight + windowCount * barSlot);
+  const barWidth = Math.max(16, Math.min(30, barSlot - 10));
 
-        {!trend || trend.coldStart ? (
-          <div className="mt-12 card bg-white/80">
+  return (
+    <div>
+      <NovelSectionHeader
+        title="写作质量趋势"
+        description={`${novel.title} · 已规划 ${totalChapters} 章 · ${novel.chapters.length} 章已完结`}
+        actions={
+          <Link href={`/novels/${id}/ledger`} className="btn-secondary gap-2 px-5">
+            打开创作手账
+          </Link>
+        }
+      />
+
+      {!trend || trend.coldStart ? (
+        <div className="rounded-[1.35rem] border border-border-subtle bg-surface p-8 shadow-sm">
             <EmptyState
-              title={trend?.message ?? "暂无可分析的数据"}
-              description="至少 3 个已完成的章节才能生成趋势分析。"
+              title={trend?.message ?? "暂无可分析的质量数据"}
+              description="至少 3 个已完结章节才能生成滑窗评分趋势与维度诊断。"
               icon={
                 <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center">
                   <svg aria-hidden="true" className="w-8 h-8 text-text-dim" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -124,111 +115,196 @@ export default async function QualityPage({ params }: Props) {
           </div>
         ) : (
           <>
-            {/* ---- Summary ---- */}
-            <section className="mt-12 grid gap-6 md:grid-cols-4">
-              <div className="card bg-white/80 text-center">
-                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-text-dim mb-2">综合平均</p>
-                <p className="text-4xl font-serif font-bold text-text-primary">{trend.summary.overallAvg}%</p>
-                <p className="text-[11px] text-text-dim mt-1">{trend.totalWindows} 个滑窗</p>
+            {/* Summary strip */}
+            <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-sm">
+                <p className="text-[11px] font-semibold tracking-[0.12em] text-text-muted">综合平均分</p>
+                <p className="mt-2 text-3xl font-serif font-semibold text-heading tabular-nums">
+                  {trend.summary.overallAvg}%
+                </p>
+                <p className="text-xs text-text-dim mt-1.5">基于 {trend.totalWindows} 个评估滑窗</p>
               </div>
-              <div className="card bg-white/80 text-center">
-                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-text-dim mb-2">趋势</p>
-                <p className={`text-2xl font-serif font-bold ${trendColor(trend.summary.trend)}`}>
+              <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-sm">
+                <p className="text-[11px] font-semibold tracking-[0.12em] text-text-muted">整体走势</p>
+                <p className={`mt-2 text-2xl font-serif font-semibold ${trendColor(trend.summary.trend)}`}>
                   {trendIcon(trend.summary.trend)}
                 </p>
-                <p className="text-[11px] text-text-dim mt-1">
+                <p className="text-xs text-text-dim mt-2 tabular-nums">
                   前半 {trend.summary.firstHalfAvg}% · 后半 {trend.summary.secondHalfAvg}%
                 </p>
               </div>
-              <div className="card bg-white/80 text-center">
-                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-text-dim mb-2">最佳章节</p>
-                <p className="text-2xl font-serif font-bold text-emerald-600">
+              <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-sm">
+                <p className="text-[11px] font-semibold tracking-[0.12em] text-text-muted">最佳章节</p>
+                <p className="mt-2 text-2xl font-serif font-semibold text-[#3d5f47]">
                   第 {trend.summary.bestChapter.index} 章
                 </p>
-                <p className="text-[11px] text-text-dim mt-1 truncate">{trend.summary.bestChapter.title} · {trend.summary.bestChapter.score}%</p>
+                <p className="text-xs text-text-dim mt-2 truncate tabular-nums">
+                  {trend.summary.bestChapter.title} · {trend.summary.bestChapter.score}%
+                </p>
               </div>
-              <div className="card bg-white/80 text-center">
-                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-text-dim mb-2">最弱章节</p>
-                <p className="text-2xl font-serif font-bold text-amber-600">
+              <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-sm">
+                <p className="text-[11px] font-semibold tracking-[0.12em] text-text-muted">薄弱章节</p>
+                <p className="mt-2 text-2xl font-serif font-semibold text-accent">
                   第 {trend.summary.worstChapter.index} 章
                 </p>
-                <p className="text-[11px] text-text-dim mt-1 truncate">{trend.summary.worstChapter.title} · {trend.summary.worstChapter.score}%</p>
+                <p className="text-xs text-text-dim mt-2 truncate tabular-nums">
+                  {trend.summary.worstChapter.title} · {trend.summary.worstChapter.score}%
+                </p>
               </div>
             </section>
 
-            {/* ---- Risk flags ---- */}
+            {/* Risk flags */}
             {trend.riskFlags.length > 0 && (
               <section className="mt-8">
-                <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-600 mb-4">
-                  ⚠ {trend.riskFlags.length} 个风险标记
-                </h3>
-                <div className="space-y-2">
+                <h2 className="font-serif text-lg font-semibold text-[#8d3c30] mb-3.5">
+                  发现 {trend.riskFlags.length} 处质量风险标记
+                </h2>
+                <div className="space-y-2.5">
                   {trend.riskFlags.map((flag, i) => (
-                    <div key={i} className="flex items-center gap-3 px-5 py-3 bg-amber-50 border border-amber-100 rounded-2xl">
-                      <span className="text-xs font-bold text-amber-700 uppercase">
+                    <div
+                      key={i}
+                      className="flex flex-wrap items-center gap-3 px-5 py-3.5 bg-[#f9e9e5] border border-[#e2b8af] rounded-2xl"
+                    >
+                      <span className="text-xs font-semibold text-[#8d3c30] px-2.5 py-0.5 rounded-full bg-surface border border-[#e2b8af]">
                         {DIM_LABELS[flag.dimension] ?? flag.dimension}
                       </span>
-                      <span className="text-xs text-amber-600">
-                        第 {flag.chapters[0]}-{flag.chapters[1]} 章
+                      <span className="text-xs font-semibold text-[#8d3c30] tabular-nums">
+                        第 {flag.chapters[0]}–{flag.chapters[1]} 章
                       </span>
-                      <span className="text-xs text-amber-500 ml-auto">{flag.message}</span>
+                      <span className="text-xs text-text-secondary sm:ml-auto">{flag.message}</span>
                     </div>
                   ))}
                 </div>
               </section>
             )}
 
-            {/* ---- Overall trend chart ---- */}
-            <section className="mt-12">
-              <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim mb-6">综合评分趋势</h3>
-              <div className="card bg-white/80 overflow-x-auto">
-                <div className="flex items-end gap-1 min-h-[200px] px-2 pt-8">
-                  {trend.windows.map((w) => (
-                    <div key={w.chapterIndex} className="flex-1 min-w-[24px] flex flex-col items-center group relative">
-                      <span className="text-[9px] font-bold text-text-dim mb-1 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
-                        {w.scorePct}%
-                      </span>
-                      <div
-                        className={`w-full rounded-t-md transition-all duration-300 group-hover:brightness-110 ${scoreColor(w.scorePct)}`}
-                        style={{ height: `${Math.max(4, w.scorePct)}px` }}
-                        title={`第 ${w.chapterIndex} 章 · ${w.title} · ${w.scorePct}%`}
-                      />
-                      <span className="text-[9px] text-text-dim mt-2 tabular-nums">{w.chapterIndex}</span>
-                    </div>
-                  ))}
+            {/* SVG Bar Chart (CSP-safe, zero inline style) */}
+            <section className="mt-10">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h2 className="font-serif text-xl font-semibold text-heading">综合评分走势</h2>
+                <div className="flex items-center gap-4 text-xs text-text-muted">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-[#597a45]" />
+                    ≥ 85% 优质
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-[#b87422]" />
+                    70–84% 合格
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-[#b65d4c]" />
+                    &lt; 70% 待修
+                  </span>
                 </div>
-                <div className="flex justify-between px-2 pb-4">
-                  <span className="text-[9px] text-text-dim">章 3</span>
-                  <span className="text-[9px] text-text-dim">第 {trend.windows[trend.windows.length - 1]?.chapterIndex} 章</span>
-                </div>
+              </div>
+
+              <div className="rounded-[1.35rem] border border-border-subtle bg-surface p-6 shadow-sm overflow-x-auto custom-scrollbar">
+                <svg
+                  viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                  className="w-full min-w-[520px] h-52 block"
+                  role="img"
+                  aria-label="各章节综合质量评分柱状图"
+                >
+                  {[60, 80, 100].map((mark) => {
+                    const y = chartTop + chartPlotHeight - (mark / 100) * chartPlotHeight;
+                    return (
+                      <g key={mark}>
+                        <line
+                          x1={chartPadLeft}
+                          y1={y}
+                          x2={chartWidth - chartPadRight}
+                          y2={y}
+                          stroke="#e4dacb"
+                          strokeDasharray={mark === 80 ? "4 4" : "2 4"}
+                          strokeWidth="1"
+                        />
+                        <text
+                          x={chartPadLeft - 6}
+                          y={y + 3}
+                          textAnchor="end"
+                          fontSize="10"
+                          fill="#7c7266"
+                        >
+                          {mark}%
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {trend.windows.map((w, idx) => {
+                    const score = Math.max(0, Math.min(100, w.scorePct));
+                    const barH = Math.max(6, Math.round((score / 100) * chartPlotHeight));
+                    const x = chartPadLeft + idx * barSlot + Math.round((barSlot - barWidth) / 2);
+                    const y = chartTop + chartPlotHeight - barH;
+                    const fill = scoreFillHex(score);
+
+                    return (
+                      <g key={w.chapterIndex}>
+                        <title>{`第 ${w.chapterIndex} 章 · ${w.title} · ${score}%`}</title>
+                        <rect
+                          x={x}
+                          y={y}
+                          width={barWidth}
+                          height={barH}
+                          rx="5"
+                          fill={fill}
+                        />
+                        <text
+                          x={x + barWidth / 2}
+                          y={y - 5}
+                          textAnchor="middle"
+                          fontSize="9"
+                          fontWeight="600"
+                          fill="#5a534a"
+                        >
+                          {score}
+                        </text>
+                        <text
+                          x={x + barWidth / 2}
+                          y={chartTop + chartPlotHeight + 16}
+                          textAnchor="middle"
+                          fontSize="10"
+                          fill="#7c7266"
+                        >
+                          {w.chapterIndex}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
               </div>
             </section>
 
-            {/* ---- Per-dimension bars ---- */}
-            <section className="mt-12">
-              <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim mb-6">各维度平均分</h3>
-              <div className="space-y-4">
-                {DIM_ORDER.filter((k) => trend.dimensionAvgs[k] != null).map((key) => (
-                  <div key={key} className="card bg-white/80 p-5 flex items-center gap-4">
-                    <span className="text-[11px] font-bold text-text-secondary w-20 shrink-0">
-                      {DIM_LABELS[key] ?? key}
-                    </span>
-                    <div className="flex-1 h-3 bg-secondary rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-700 ${scoreColor(trend.dimensionAvgs[key])}`}
-                        style={{ width: `${Math.max(4, trend.dimensionAvgs[key])}%` }}
+            {/* Per-dimension native progress bars */}
+            <section className="mt-10">
+              <h2 className="font-serif text-xl font-semibold text-heading mb-4">各维度平均分</h2>
+              <div className="grid gap-3.5 md:grid-cols-2">
+                {DIM_ORDER.filter((k) => trend.dimensionAvgs[k] != null).map((key) => {
+                  const score = trend.dimensionAvgs[key];
+                  return (
+                    <div
+                      key={key}
+                      className="rounded-2xl border border-border-subtle bg-surface px-5 py-4 shadow-sm flex items-center gap-4"
+                    >
+                      <span className="text-xs font-semibold text-heading w-20 shrink-0">
+                        {DIM_LABELS[key] ?? key}
+                      </span>
+                      <progress
+                        value={score}
+                        max={100}
+                        aria-label={`${DIM_LABELS[key] ?? key} 平均分`}
+                        className={`ledger-progress flex-1 ${scoreProgressVariant(score)}`}
                       />
+                      <span className="text-sm font-serif font-semibold tabular-nums text-heading w-12 text-right">
+                        {score}%
+                      </span>
                     </div>
-                    <span className="text-xs font-bold tabular-nums text-text-primary w-12 text-right">
-                      {trend.dimensionAvgs[key]}%
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
-            </section >
+            </section>
           </>
         )}
-      </div>
     </div>
   );
 }

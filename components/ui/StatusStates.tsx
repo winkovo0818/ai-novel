@@ -13,13 +13,13 @@ export function EmptyState({ title, description, icon, action, size = "default",
   const compact = size === "compact";
   return (
     <div
-      className={`flex flex-col items-center justify-center px-6 text-center border-2 border-dashed border-border-strong rounded-3xl bg-white/40 animate-fade-in ${
+      className={`flex flex-col items-center justify-center px-6 text-center border border-dashed border-border-strong rounded-[1.25rem] bg-surface/75 animate-fade-in ${
         compact ? "py-8" : "py-20"
       } ${className}`}
     >
       {icon && <div className={compact ? "mb-4" : "mb-6"}>{icon}</div>}
-      <h3 className={`${compact ? "text-base" : "text-xl"} font-bold text-text-primary mb-2`}>{title}</h3>
-      <p className={`${compact ? "text-xs mb-0" : "text-sm mb-8"} text-text-secondary max-w-xs mx-auto leading-relaxed`}>{description}</p>
+      <h3 className={`${compact ? "text-base" : "text-xl"} font-serif font-semibold text-heading mb-2`}>{title}</h3>
+      <p className={`${compact ? "text-xs mb-0" : "text-sm mb-8"} text-text-secondary max-w-sm mx-auto leading-relaxed`}>{description}</p>
       {action && <div className="flex justify-center">{action}</div>}
     </div>
   );
@@ -29,11 +29,11 @@ export function LoadingState({ message = "数据加载中" }: { message?: string
   return (
     <div className="flex flex-col items-center justify-center py-20 text-center animate-fade-in">
       <div className="mb-6 flex gap-2">
-        <div className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:-0.3s]" />
-        <div className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:-0.15s]" />
-        <div className="h-2 w-2 rounded-full bg-primary animate-bounce" />
+        <div className="h-2 w-2 rounded-full bg-accent-bright animate-bounce [animation-delay:-0.3s]" />
+        <div className="h-2 w-2 rounded-full bg-accent-bright animate-bounce [animation-delay:-0.15s]" />
+        <div className="h-2 w-2 rounded-full bg-accent-bright animate-bounce" />
       </div>
-      <p className="text-[11px] font-bold text-text-dim uppercase tracking-[0.2em]">
+      <p className="text-[11px] font-bold text-text-muted uppercase tracking-[0.2em]">
         {message}
       </p>
     </div>
@@ -42,16 +42,16 @@ export function LoadingState({ message = "数据加载中" }: { message?: string
 
 export function ErrorState({ title = "加载失败", message, onRetry }: { title?: string; message: string; onRetry?: () => void }) {
   return (
-    <div className="card border-red-100 bg-red-50/30 p-12 text-center animate-fade-in">
-      <div className="h-12 w-12 bg-red-100 rounded-2xl flex items-center justify-center mx-auto mb-6 text-red-600 shadow-sm">
+    <div className="card border-[#e3c3be] bg-[#faf0ee] p-12 text-center animate-fade-in">
+      <div className="h-12 w-12 bg-[#f3deda] rounded-2xl flex items-center justify-center mx-auto mb-6 text-[#8d3c30] shadow-sm border border-[#e3c3be]">
         <svg aria-hidden="true" className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
         </svg>
       </div>
-      <h4 className="text-base font-bold text-red-900 mb-2">{title}</h4>
-      <p className="text-sm text-red-700/70 mb-8 max-w-sm mx-auto">{message}</p>
+      <h4 className="text-base font-serif font-semibold text-[#6b261d] mb-2">{title}</h4>
+      <p className="text-sm text-[#8d3c30] mb-8 max-w-sm mx-auto">{message}</p>
       {onRetry && (
-        <button onClick={onRetry} className="btn-secondary bg-white border-red-200 text-red-700 hover:bg-red-50">
+        <button onClick={onRetry} className="btn-secondary bg-surface border-[#dfb5ae] text-[#8d3c30] hover:bg-[#f5e8e6]">
           尝试重新连接
         </button>
       )}
@@ -79,10 +79,10 @@ export function GeneratingState({
   return (
     <div className="flex flex-col items-center justify-center py-16 px-6 text-center animate-fade-in">
       <div className="relative h-12 w-12 mb-6">
-        <span className="absolute inset-0 rounded-full bg-primary/10 animate-ping" />
-        <span className="absolute inset-2 rounded-full bg-primary/30" />
+        <span className="absolute inset-0 rounded-full bg-accent-bright/15 animate-ping" />
+        <span className="absolute inset-2 rounded-full bg-accent-bright/25" />
         <svg aria-hidden="true"
-          className="absolute inset-0 w-12 h-12 animate-spin text-primary"
+          className="absolute inset-0 w-12 h-12 animate-spin text-accent"
           fill="none"
           viewBox="0 0 24 24"
         >

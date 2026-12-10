@@ -16,6 +16,11 @@ interface NovelItem {
   chapter_count: number;
   done_count: number;
   has_bible: boolean;
+  latest_run?: {
+    status: string;
+    current_chapter: number;
+    total_chapters: number;
+  } | null;
 }
 
 export default function NovelsPage() {
@@ -66,12 +71,17 @@ export default function NovelsPage() {
           title="我的创作书架" 
           description="在此管理您的所有文学项目，追踪进度并继续编织故事。"
           actions={
-            <Link href="/new" className="btn-primary gap-2 px-6">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              初始化新作品
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/new" className="rounded-full border border-border-strong/75 bg-surface px-4 py-2 text-xs font-semibold text-text-secondary hover:text-heading hover:border-border-strong transition">
+                分步向导
+              </Link>
+              <Link href="/autopilot" className="btn-primary gap-2 px-6">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                一句话写书
+              </Link>
+            </div>
           }
         />
 
@@ -101,8 +111,8 @@ export default function NovelsPage() {
                 </div>
               }
               action={
-                <Link href="/new" className="btn-primary px-10 h-11 text-sm shadow-xl shadow-text-primary/10">
-                  开启首个文学项目
+                <Link href="/autopilot" className="btn-primary px-10 h-11 text-sm shadow-xl shadow-text-primary/10">
+                  一句话开启首部作品
                 </Link>
               }
             />
@@ -118,13 +128,14 @@ export default function NovelsPage() {
                   doneCount={novel.done_count}
                   updatedAt={novel.created_at}
                   hasBible={novel.has_bible}
+                  latestRun={novel.latest_run}
                   onDelete={deleteNovel}
                 />
               ))}
               
               {/* Add a decorative "New Project" placeholder card at the end */}
               <Link
-                href="/new"
+                href="/autopilot"
                 className="group border-2 border-dashed border-border-strong rounded-2xl flex flex-col items-center justify-center p-8 min-h-[260px] hover:border-primary/40 hover:bg-white transition duration-300 bg-white/40"
               >
                 <div className="h-10 w-10 rounded-full bg-secondary flex items-center justify-center group-hover:bg-primary/10 group-hover:scale-110 transition duration-300 mb-4">
@@ -132,7 +143,7 @@ export default function NovelsPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                   </svg>
                 </div>
-                <span className="text-[13px] font-bold text-text-dim group-hover:text-primary transition-colors">初始化新项目</span>
+                <span className="text-[13px] font-bold text-text-dim group-hover:text-primary transition-colors">一句话写新书</span>
               </Link>
             </div>
           )}
