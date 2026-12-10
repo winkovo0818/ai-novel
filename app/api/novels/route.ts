@@ -24,6 +24,28 @@ export async function GET() {
     orderBy: { created_at: "desc" },
   });
 
+  const novelIds = novels.map((n) => n.id);
+  const latestRunByNovel = new Map<
+    string,
+    { status: string; current_chapter: number; total_chapters: number }
+  >();
+  if (novelIds.length > 0 && prisma.novelGenerationRun) {
+    const runs = await prisma.novelGenerationRun.findMany({
+      where: { novel_id: { in: novelIds }, status: { not: "cancelled" } },
+      orderBy: { created_at: "desc" },
+      select: { novel_id: true, status: true, current_chapter: true, total_chapters: true },
+    });
+    for (const run of runs) {
+      if (!latestRunByNovel.has(run.novel_id)) {
+        latestRunByNovel.set(run.novel_id, {
+          status: run.status,
+          current_chapter: run.current_chapter,
+          total_chapters: run.total_chapters,
+        });
+      }
+    }
+  }
+
   const data = novels.map((novel) => {
     const profile = novel.profile as Record<string, unknown> | null;
 
@@ -35,6 +57,7 @@ export async function GET() {
       chapter_count: novel.chapters.length,
       done_count: novel.chapters.filter((c) => c.status === "done").length,
       has_bible: !!novel.bible,
+      latest_run: latestRunByNovel.get(novel.id) ?? null,
     };
   });
 

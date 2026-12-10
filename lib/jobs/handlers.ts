@@ -9,9 +9,11 @@ import { refreshSummaries } from "@/lib/agent/summaries";
 import { logInfo } from "@/lib/observability/logger";
 import { BibleDraftSchema } from "@/lib/validation/schemas";
 import { registerHandler } from "./queue";
+import { handleBootstrapNovel } from "./bootstrapNovelHandler";
 import { handleGenerateChapter } from "./generateChapterHandler";
 import { handlePlanOutline } from "./planOutlineHandler";
 import { handleBackfillState } from "./backfillStateHandler";
+import { handleReworkChapter } from "./reworkChapterHandler";
 import { withLlmCallContext } from "@/lib/llm/callContext";
 
 interface SummarizeChapterPayload {
@@ -167,6 +169,8 @@ export function registerJobHandlers(): void {
     }
   });
 
+  registerHandler("bootstrap_novel", handleBootstrapNovel);
+  registerHandler("rework_chapter", handleReworkChapter);
   registerHandler("generate_chapter", handleGenerateChapter);
   registerHandler("backfill_state", handleBackfillState);
   registerHandler("plan_outline", handlePlanOutline);

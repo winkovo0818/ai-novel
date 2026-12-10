@@ -1,4 +1,4 @@
-import { jsonError } from "@/lib/http/json";
+import { jsonError, jsonOk } from "@/lib/http/json";
 import { createHash } from "node:crypto";
 import { runPendingJobsForNovel } from "@/lib/jobs/queue";
 
@@ -20,6 +20,36 @@ const MAX_VERSIONS_PER_CHAPTER = 50;
 
 function hashContent(content: string): string {
   return createHash("md5").update(content).digest("hex");
+}
+
+export async function GET(_request: Request, context: RouteContext) {
+  const { id } = await context.params;
+
+  let userId: string;
+  try {
+    userId = await getRequiredUserId();
+  } catch {
+    return jsonError("UNAUTHORIZED", "Login required", false, 401);
+  }
+
+  const chapter = await prisma.chapterDraft.findUnique({
+    where: { id },
+    include: { novel: { select: { user_id: true, deleted_at: true } } },
+  });
+  if (!chapter || chapter.novel.deleted_at || !canAccessOwnerResource(chapter.novel.user_id, userId)) {
+    return jsonError("CHAPTER_NOT_FOUND", "Chapter draft not found", false, 404);
+  }
+
+  return jsonOk({
+    id: chapter.id,
+    novel_id: chapter.novel_id,
+    chapter_index: chapter.chapter_index,
+    title: chapter.title,
+    content: chapter.content,
+    status: chapter.status,
+    version: chapter.version,
+    updated_at: chapter.updated_at.toISOString(),
+  });
 }
 
 export async function PATCH(request: Request, context: RouteContext) {

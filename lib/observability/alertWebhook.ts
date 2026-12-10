@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { errorMessage, logWarn } from "@/lib/observability/logger";
 
-export type GenerationAlertKind = "review" | "failed" | "budget" | "stalled";
+export type GenerationAlertKind = "review" | "failed" | "budget" | "stalled" | "completed";
 
 export type AlertWebhookFormat = "json" | "feishu" | "slack";
 

@@ -65,7 +65,7 @@ export async function runJobsWorker(options: JobsWorkerOptions = {}): Promise<Jo
       swept += sweepCount;
       if (sweepCount > 0) logger.warn(`[jobs-worker] requeued ${sweepCount} stale running job(s)`);
       const types = options.type == null ? [] : typeof options.type === "string" ? [options.type] : options.type;
-      if (types.length === 0 || types.includes("generate_chapter") || types.includes("plan_outline")) {
+      if (types.length === 0 || types.includes("generate_chapter") || types.includes("plan_outline") || types.includes("bootstrap_novel")) {
         const woken = await wakeScheduledGenerationRuns(options.novelId);
         if (woken) logger.log(`[jobs-worker] woke ${woken} budget/quotas run(s)`);
         const repaired = await reconcileGenerationRuns(options.novelId);

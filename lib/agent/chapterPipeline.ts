@@ -195,6 +195,7 @@ export async function runChapterPipeline(input: RunChapterPipelineInput): Promis
   });
 
   const policy = getGenerationPolicy(input.profile);
+  const cappedTargetWords = Math.min(policy.targetWordCount, MAX_TARGET_WORDS);
   const cost: CostAccumulator = { cny: 0, tokenIn: 0, tokenOut: 0, model: "unknown" };
   const accrue = (r: { costCny: number; tokenIn: number; tokenOut: number; model: string }) => {
     cost.cny += r.costCny;
@@ -218,7 +219,7 @@ export async function runChapterPipeline(input: RunChapterPipelineInput): Promis
     messages: buildChapterPrompt({
       context,
       profile: input.profile,
-      generationPolicy: { ...policy, targetWordCount: Math.min(policy.targetWordCount, MAX_TARGET_WORDS) },
+      generationPolicy: { ...policy, targetWordCount: cappedTargetWords },
       overusedPhrases,
     }),
     temperature: policy.temperature,
@@ -269,7 +270,13 @@ export async function runChapterPipeline(input: RunChapterPipelineInput): Promis
       route: `${ROUTE_BASE}/revise`,
       agent: "writer",
       novelId: input.novelId,
-      messages: buildChapterRevisionPrompt({ context, chapterContent: text, issues: critic.issues }),
+      messages: buildChapterRevisionPrompt({
+        context,
+        chapterContent: text,
+        issues: critic.issues,
+        structuralRewrite: round >= 1,
+        targetWordCount: cappedTargetWords,
+      }),
       temperature: 0.5,
       timeoutMs: REVISE_TIMEOUT_MS,
     });
@@ -322,7 +329,8 @@ export async function runChapterPipeline(input: RunChapterPipelineInput): Promis
 export interface ReviseChapterForMacroInput extends RunChapterPipelineInput {
   title: string;
   content: string;
-  macroFeedback: MacroRevisionFeedback;
+  criticIssues?: CriticIssue[];
+  macroFeedback?: MacroRevisionFeedback;
 }
 
 /**
@@ -347,6 +355,7 @@ export async function reviseChapterForMacroFeedback(
   });
 
   const policy = getGenerationPolicy(input.profile);
+  const cappedTargetWords = Math.min(policy.targetWordCount, MAX_TARGET_WORDS);
   const cost: CostAccumulator = { cny: 0, tokenIn: 0, tokenOut: 0, model: "unknown" };
   const accrue = (r: { costCny: number; tokenIn: number; tokenOut: number; model: string }) => {
     cost.cny += r.costCny;
@@ -365,8 +374,10 @@ export async function reviseChapterForMacroFeedback(
     messages: buildChapterRevisionPrompt({
       context,
       chapterContent: input.content,
-      issues: [],
-      macroFeedback: input.macroFeedback,
+      issues: input.criticIssues ?? [],
+      structuralRewrite: true,
+      targetWordCount: cappedTargetWords,
+      ...(input.macroFeedback ? { macroFeedback: input.macroFeedback } : {}),
     }),
     temperature: 0.55,
     timeoutMs: REVISE_TIMEOUT_MS,

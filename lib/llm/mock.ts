@@ -133,6 +133,13 @@ function mockJsonForRoute(opts: ChatCompletionOptions): unknown {
   const route = opts.route;
   const scenario = getLlmMockScenario();
 
+  if (route === "/jobs/bootstrap_novel") {
+    return mockBibleDraft();
+  }
+  if (route === "/jobs/rework_chapter") {
+    return mockChapterDraftText();
+  }
+
   if (route === "/agent/plan_volume") {
     return { name: "旧案追踪卷", theme: "用行动追索真相并承担选择的代价", goal: "沈言寻找旧案证人，取得可以验证的新证据。",
       central_conflict: "追查行动受到宗门利益与旧敌的阻挠，需要作出取舍。", character_change: "沈言从被动防守转向主动调查，并学会承担行动的后果。",

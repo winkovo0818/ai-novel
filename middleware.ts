@@ -9,7 +9,7 @@ import NextAuth from "next-auth";
 import { authConfig } from "@/auth.config";
 import { NextResponse } from "next/server";
 
-const publicPaths = ["/", "/login", "/signup", "/reset-password", "/update-password"];
+const publicPaths = ["/", "/product", "/login", "/signup", "/reset-password", "/update-password"];
 const apiPublicPrefixes = ["/api/healthz", "/api/auth"];
 
 function isPublicPath(pathname: string): boolean {

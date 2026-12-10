@@ -34,7 +34,16 @@ describe("actionable generation alerts", () => {
   it.each([null, { deleted_at: now }])("resolves alerts for removed novels %j", async novel => { m.novel.mockResolvedValue(novel); await reconcileGenerationAlerts(); expect(m.save).not.toHaveBeenCalled(); expect(m.resolve).toHaveBeenCalled(); expect(m.webhook).not.toHaveBeenCalled(); });
   // 固定 now：夹具 last_progress_at 是 2026-10-02T00:00:00Z，不传 now 会用真实
   // 时钟，真实时间跨过 00:30Z（stall 阈值）后该用例必然失败（时间炸弹）。
-  it("resolves recovered and terminal statuses without notifying", async () => { m.latest.mockResolvedValue(run()); await reconcileGenerationAlerts(undefined, now); expect(m.save).not.toHaveBeenCalled(); expect(m.resolve.mock.calls.at(-1)![0].where.run.status.in).toEqual(["completed", "cancelled"]); expect(m.webhook).not.toHaveBeenCalled(); });
+  it("resolves recovered and terminal non-completion alerts without notifying", async () => {
+    m.latest.mockResolvedValue(run());
+    await reconcileGenerationAlerts(undefined, now);
+    expect(m.save).not.toHaveBeenCalled();
+    expect(m.resolve.mock.calls.at(-1)![0].where.OR).toEqual([
+      { run: { status: "cancelled" } },
+      { run: { status: "completed" }, kind: { not: "completed" } },
+    ]);
+    expect(m.webhook).not.toHaveBeenCalled();
+  });
   it("pages through more than one batch without starving later runs", async () => { m.candidates.mockResolvedValueOnce(Array.from({ length: 100 }, (_, i) => ({ id: `r${i}` }))).mockResolvedValueOnce([]); await reconcileGenerationAlerts(); expect(m.candidates).toHaveBeenCalledTimes(2); expect(m.candidates.mock.calls[1][0]).toMatchObject({ cursor: { id: "r99" }, skip: 1 }); });
   it("handles an empty database", async () => { m.candidates.mockResolvedValue([]); await reconcileGenerationAlerts(); expect(m.save).not.toHaveBeenCalled(); });
 });

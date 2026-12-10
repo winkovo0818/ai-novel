@@ -1,8 +1,14 @@
 import { captureException } from "@/lib/observability/sentry";
 
 export async function register() {
-  // No SDK boot is required. captureException reads SENTRY_DSN lazily so
+  // No Sentry SDK boot is required. captureException reads SENTRY_DSN lazily so
   // preview/local builds without Sentry configured stay side-effect free.
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { shouldStartInProcessWorker, startInProcessWorker } = await import("@/lib/jobs/inProcessWorker");
+    if (shouldStartInProcessWorker()) {
+      startInProcessWorker();
+    }
+  }
 }
 
 export async function onRequestError(

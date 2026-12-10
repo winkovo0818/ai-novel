@@ -390,7 +390,7 @@ describe("claimNextJob", () => {
         status: { in: ["pending"] },
         available_at: { lte: expect.any(Date) },
         type: { in: ["generate_chapter"] },
-        NOT: [{ novel_id: "n-busy", type: { in: ["generate_chapter", "plan_outline", "backfill_state"] } }],
+        NOT: [{ novel_id: "n-busy", type: { in: ["generate_chapter", "plan_outline", "backfill_state", "bootstrap_novel", "rework_chapter"] } }],
       },
       orderBy: [{ priority: "desc" }, { created_at: "asc" }],
     });
@@ -493,7 +493,7 @@ describe("runPendingJobsForNovel", () => {
 
     expect(processed).toBe(2);
     expect(findMany).toHaveBeenCalledWith({
-      where: { novel_id: "n", status: "pending", type: { notIn: ["generate_chapter", "plan_outline", "backfill_state", "judge_chapter"] } },
+      where: { novel_id: "n", status: "pending", type: { notIn: ["generate_chapter", "plan_outline", "backfill_state", "judge_chapter", "bootstrap_novel", "rework_chapter"] } },
       orderBy: [{ priority: "desc" }, { created_at: "asc" }],
       select: { id: true },
     });

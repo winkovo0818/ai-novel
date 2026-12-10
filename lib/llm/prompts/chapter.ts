@@ -184,6 +184,9 @@ export function buildChapterPrompt(input: ChapterPromptInput): ChatMessage[] {
     policy.genreDirective,
   ].filter(Boolean);
 
+  const minWords = Math.max(1200, Math.round(policy.targetWordCount * 0.75));
+  const maxWords = Math.round(policy.targetWordCount * 1.2);
+
   return [
     {
       role: "system",
@@ -206,7 +209,7 @@ ${WRITER_SELF_REVISION_DIRECTIVE}
 - 输出前在内部按 humanizer SKILL 的 5 类 29 种 AI 写作痕迹和“输出前自检并改稿”清单自查一次；发现套话、解释腔、聊天痕迹、Markdown 粗体/标题/列表、教程路标、旁白破折号、AI 高频词或工整排比就改掉，但不要输出检查过程。
 - 减少模板化结尾和抽象情绪词；增加短句、打断式对白、具体身体动作和物件动作。
 ${styleDirectives.length > 0 ? `- ${styleDirectives.join("\n- ")}` : ""}
-- 目标字数接近 ${policy.targetWordCount} 字；MVP 可先输出较短但完整的开篇片段。
+- 篇幅控制：目标字数约 ${policy.targetWordCount} 字，严格控制在 ${minWords}–${maxWords} 字区间内；完成核心目标与状态变化后干脆收尾，禁止超过 ${maxWords} 字、禁止为凑字数堆叠旁枝信息或重复对话。
 - 避免裸露、色情、违反中国法律的内容。${(overusedPhrases ?? []).length > 0 ? `\n- 以下表达在近期章节已过度重复，本章禁止原样使用（写出它的变化，或完全绕开）：${(overusedPhrases ?? []).map((p) => `「${p.phrase}」（${p.count}章）`).join("、")}。同一意象可以有辨识度，但每次出现必须对应实质变化（指路/误导/暴露/损伤），不能只是紧张提示。` : ""}`,
     },
     {

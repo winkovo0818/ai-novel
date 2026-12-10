@@ -442,6 +442,74 @@ describe("DELETE /api/chapters/[id]", () => {
   });
 });
 
+describe("GET /api/chapters/[id]", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getRequiredUserId.mockResolvedValue("user-1");
+  });
+
+  it("returns 401 when unauthenticated", async () => {
+    const { GET } = await import("./route");
+    getRequiredUserId.mockRejectedValue(new Error("Unauthorized"));
+    const response = await GET(new Request("http://localhost/api/chapters/chapter-1"), {
+      params: Promise.resolve({ id: "chapter-1" }),
+    });
+    expect(response.status).toBe(401);
+  });
+
+  it("denies reading another user's chapter", async () => {
+    const { GET } = await import("./route");
+    findUnique.mockResolvedValue({
+      id: "chapter-1",
+      novel_id: "novel-1",
+      chapter_index: 1,
+      title: "第一章",
+      content: "秘密内容",
+      status: "done",
+      version: 1,
+      updated_at: new Date("2026-12-10T00:00:00Z"),
+      novel: { user_id: "owner-2", deleted_at: null },
+    });
+    const response = await GET(new Request("http://localhost/api/chapters/chapter-1"), {
+      params: Promise.resolve({ id: "chapter-1" }),
+    });
+    expect(response.status).toBe(404);
+  });
+
+  it("returns full chapter content for owner", async () => {
+    const { GET } = await import("./route");
+    findUnique.mockResolvedValue({
+      id: "chapter-1",
+      novel_id: "novel-1",
+      chapter_index: 1,
+      title: "雨夜火房",
+      content: "沈言蹲在灶前，听见后山剑鸣。",
+      status: "done",
+      version: 2,
+      updated_at: new Date("2026-12-10T00:00:00Z"),
+      novel: { user_id: "user-1", deleted_at: null },
+    });
+    const response = await GET(new Request("http://localhost/api/chapters/chapter-1"), {
+      params: Promise.resolve({ id: "chapter-1" }),
+    });
+    const json = await response.json();
+    expect(response.status).toBe(200);
+    expect(json).toEqual({
+      ok: true,
+      data: {
+        id: "chapter-1",
+        novel_id: "novel-1",
+        chapter_index: 1,
+        title: "雨夜火房",
+        content: "沈言蹲在灶前，听见后山剑鸣。",
+        status: "done",
+        version: 2,
+        updated_at: "2026-12-10T00:00:00.000Z",
+      },
+    });
+  });
+});
+
 function request(body: unknown) {
   // P0-3: expected_version is now required by the schema. Tests that don't
   // care about optimistic locking pass through this helper, which defaults

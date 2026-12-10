@@ -3,7 +3,7 @@ import { getLlmCallContext } from "@/lib/llm/callContext";
 const findUniqueNovel = vi.fn(), createChapter = vi.fn(), updateChapter = vi.fn(), snapshot = vi.fn();
 const updateBible = vi.fn(), createJob = vi.fn(), runUpdate = vi.fn(), runLock = vi.fn(), runLatest = vi.fn();
 const runChapterPipeline = vi.fn(), reviseChapterForMacroFeedback = vi.fn(), chatCompletionWithRetry = vi.fn(), getRun = vi.fn(), addCost = vi.fn();
-const startJudgeSnapshot = vi.fn(), finishJudgeSnapshot = vi.fn();
+const startJudgeSnapshot = vi.fn(), finishJudgeSnapshot = vi.fn(), alertUpsert = vi.fn();
 const memoryLoad = vi.fn(), memorySync = vi.fn(), arcRead = vi.fn();
 const markNeedsReview = vi.fn(), moderateContent = vi.fn(), evaluateChapterGate = vi.fn();
 vi.mock("@/lib/db", () => ({ prisma: {
@@ -14,6 +14,7 @@ vi.mock("@/lib/db", () => ({ prisma: {
     chapterDraft: { create: createChapter, update: updateChapter }, chapterVersion: { create: snapshot },
     bibleDraft: { update: updateBible }, backgroundJob: { create: createJob },
     novelGenerationRun: { update: runUpdate, updateMany: runLock, findUniqueOrThrow: runLatest },
+    novelGenerationAlert: { upsert: alertUpsert },
   }),
 } }));
 vi.mock("@/lib/agent/storyMemory", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/agent/storyMemory")>(), loadStoryMemory: memoryLoad, syncStoryMemory: memorySync }));
@@ -51,6 +52,7 @@ const profile = {
 function novelRow() {
   return {
     id: "novel-1",
+    title: "逆魂纪",
     profile,
     user_id: "user-1",
     bible: { id: "bible-1", content: validBible, updated_at: new Date(0) },
@@ -464,5 +466,268 @@ describe("LLM judge gating (P2)", () => {
       status: "needs_review",
       pause_reason: null,
     });
+  });
+
+  it("self-heals a failed quality gate and continues in autonomous_loop mode", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off" } }));
+    runLatest.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off", self_heal_count: 0, flagged_chapters: [] } }));
+    evaluateChapterGate
+      .mockReturnValueOnce({ pass: false, scorePct: 68, reason: "缺少冲突推动" })
+      .mockReturnValueOnce({ pass: true, scorePct: 89, reason: "clean" });
+    reviseChapterForMacroFeedback.mockResolvedValueOnce({
+      chapterIndex: 1,
+      title: "第1章",
+      content: "自愈修订后的高质量正文，推进了核心冲突。",
+      criticIssues: [],
+      revisedRounds: 1,
+      rawCleanupHits: [],
+      cost: { cny: 0.005, tokenIn: 10, tokenOut: 10 },
+      model: "mock",
+    });
+
+    await invoke();
+
+    expect(reviseChapterForMacroFeedback).toHaveBeenCalledTimes(1);
+    expect(createChapter.mock.calls[0][0].data.status).toBe("done");
+    expect(createChapter.mock.calls[0][0].data.content).toContain("自愈修订后");
+    expect(runUpdate).toHaveBeenCalledWith({
+      where: { id: "run-1" },
+      data: expect.objectContaining({
+        status: "running",
+        current_chapter: 1,
+        config: expect.objectContaining({
+          self_heal_count: 1,
+          flagged_chapters: [],
+        }),
+      }),
+    });
+  });
+
+  it("retries state-diff once with relaxed maxStateChanges=40 in autonomous_loop mode", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off", max_state_changes: 30 } }));
+    runLatest.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off", max_state_changes: 30 } }));
+    const thirtyFive = {
+      character_updates: [],
+      timeline_events: Array.from({ length: 35 }, (_, i) => ({ event: `事件${i + 1}` })),
+      plot_thread_updates: [],
+      new_entities: [],
+    };
+    chatCompletionWithRetry
+      .mockResolvedValueOnce({ content: JSON.stringify(thirtyFive) })
+      .mockResolvedValueOnce({ content: JSON.stringify(thirtyFive) });
+
+    await invoke();
+
+    expect(chatCompletionWithRetry).toHaveBeenCalledTimes(2);
+    expect(updateBible).toHaveBeenCalledTimes(1);
+    expect(createChapter.mock.calls[0][0].data.status).toBe("done");
+    expect(runUpdate.mock.calls[0][0].data.config).toMatchObject({ self_heal_count: 1, flagged_chapters: [] });
+  });
+
+  it("flags unhealed chapter and still advances without stalling in autonomous_loop mode", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off" } }));
+    runLatest.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off" } }));
+    evaluateChapterGate.mockReturnValue({ pass: false, scorePct: 62, reason: "节奏拖沓" });
+    reviseChapterForMacroFeedback.mockResolvedValue({
+      chapterIndex: 1,
+      title: "第1章",
+      content: "依然偏平的正文。",
+      criticIssues: [],
+      revisedRounds: 1,
+      rawCleanupHits: [],
+      cost: { cny: 0.004, tokenIn: 10, tokenOut: 10 },
+      model: "mock",
+    });
+
+    await invoke();
+
+    expect(reviseChapterForMacroFeedback).toHaveBeenCalledTimes(2);
+    expect(createChapter.mock.calls[0][0].data.status).toBe("done");
+    expect(createJob.mock.calls.map((c) => c[0].data.type)).toEqual(["summarize_chapter", "index_chapter", "generate_chapter"]);
+    expect(runUpdate).toHaveBeenCalledWith({
+      where: { id: "run-1" },
+      data: expect.objectContaining({
+        status: "running",
+        current_chapter: 1,
+        config: expect.objectContaining({
+          flagged_chapters: [expect.objectContaining({ chapter_index: 1, reason: expect.stringContaining("节奏拖沓") })],
+        }),
+      }),
+    });
+  });
+
+  it("counts inner pipeline critic revisions as self-healed when quality gate passes", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off" } }));
+    runLatest.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off", self_heal_count: 2 } }));
+    runChapterPipeline.mockResolvedValueOnce({
+      chapterIndex: 1,
+      title: "第1章",
+      content: "章内两轮审校后过关的正文。",
+      criticIssues: [],
+      revisedRounds: 2,
+      rawCleanupHits: [],
+      cost: { cny: 0.02, tokenIn: 10, tokenOut: 10 },
+      model: "mock",
+    });
+    evaluateChapterGate.mockReturnValueOnce({ pass: true, scorePct: 89, reason: "clean" });
+
+    await invoke();
+
+    expect(reviseChapterForMacroFeedback).not.toHaveBeenCalled();
+    expect(runUpdate.mock.calls[0][0].data.config).toMatchObject({
+      self_heal_count: 3,
+      flagged_chapters: [],
+    });
+  });
+
+  it("caps outer self-heal to 1 pass when inner Critic-Revise already ran on blocking issues", async () => {
+    const logicIssue = { type: "logic_chain" as const, severity: "major" as const, description: "中段因果断裂" };
+    getRun.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off" } }));
+    runLatest.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off", self_heal_count: 0 } }));
+    runChapterPipeline.mockResolvedValueOnce({
+      chapterIndex: 1,
+      title: "第1章",
+      content: "内层已改 2 轮仍有阻塞。",
+      criticIssues: [logicIssue],
+      revisedRounds: 2,
+      rawCleanupHits: [],
+      cost: { cny: 0.02, tokenIn: 10, tokenOut: 10 },
+      model: "mock",
+    });
+    evaluateChapterGate.mockReturnValue({ pass: false, scorePct: 86, reason: "critic(major/logic_chain)" });
+    reviseChapterForMacroFeedback.mockResolvedValue({
+      chapterIndex: 1,
+      title: "第1章",
+      content: "结构重组后仍留有一处次要断层。",
+      criticIssues: [logicIssue],
+      revisedRounds: 1,
+      rawCleanupHits: [],
+      cost: { cny: 0.005, tokenIn: 10, tokenOut: 10 },
+      model: "mock",
+    });
+
+    await invoke();
+
+    expect(reviseChapterForMacroFeedback).toHaveBeenCalledTimes(1);
+    expect(runUpdate.mock.calls[0][0].data.config).toMatchObject({
+      self_heal_count: 0,
+      flagged_chapters: [expect.objectContaining({ chapter_index: 1, reason: expect.stringContaining("logic_chain") })],
+    });
+  });
+
+  it("forwards criticIssues into autonomous self-healing without unrelated macroFeedback and heals in <=2 passes", async () => {
+    const proseIssue = { type: "prose_quality" as const, severity: "major" as const, description: "句首重复" };
+    getRun.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off" } }));
+    runLatest.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off", self_heal_count: 0 } }));
+    runChapterPipeline.mockResolvedValueOnce({
+      chapterIndex: 1,
+      title: "第1章",
+      content: "初稿句首重复。",
+      criticIssues: [proseIssue],
+      revisedRounds: 2,
+      rawCleanupHits: [],
+      cost: { cny: 0.01, tokenIn: 1, tokenOut: 1 },
+      model: "mock",
+    });
+    evaluateChapterGate
+      .mockReturnValueOnce({ pass: false, scorePct: 86, reason: "critic(major/prose_quality)" })
+      .mockReturnValueOnce({ pass: true, scorePct: 88, reason: "clean" });
+    reviseChapterForMacroFeedback.mockResolvedValueOnce({
+      chapterIndex: 1,
+      title: "第1章",
+      content: "打散句首重复后的正文。",
+      criticIssues: [],
+      revisedRounds: 1,
+      rawCleanupHits: [],
+      cost: { cny: 0.005, tokenIn: 10, tokenOut: 10 },
+      model: "mock",
+    });
+
+    await invoke();
+
+    expect(reviseChapterForMacroFeedback).toHaveBeenCalledTimes(1);
+    const callArg = reviseChapterForMacroFeedback.mock.calls[0][0];
+    expect(callArg.criticIssues).toEqual([proseIssue]);
+    expect(callArg.macroFeedback).toBeUndefined();
+    expect(createChapter.mock.calls[0][0].data.content).toContain("打散句首重复");
+    expect(runUpdate.mock.calls[0][0].data.config).toMatchObject({ self_heal_count: 1, flagged_chapters: [] });
+  });
+
+  it("skips state-diff sync when critical fact conflict remains after self-healing to avoid memory pollution", async () => {
+    const criticalConflict = { type: "character" as const, severity: "critical" as const, description: "钥匙柄内藏腰牌矛盾" };
+    getRun.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off" } }));
+    runLatest.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off" } }));
+    runChapterPipeline.mockResolvedValueOnce({
+      chapterIndex: 1,
+      title: "第1章",
+      content: "冲突稿件。",
+      criticIssues: [criticalConflict],
+      revisedRounds: 2,
+      rawCleanupHits: [],
+      cost: { cny: 0.01, tokenIn: 1, tokenOut: 1 },
+      model: "mock",
+    });
+    evaluateChapterGate.mockReturnValue({ pass: false, scorePct: 82, reason: "critic(critical/character)" });
+    reviseChapterForMacroFeedback.mockResolvedValue({
+      chapterIndex: 1,
+      title: "第1章",
+      content: "冲突稿件。",
+      criticIssues: [criticalConflict],
+      revisedRounds: 1,
+      rawCleanupHits: [],
+      cost: { cny: 0.004, tokenIn: 10, tokenOut: 10 },
+      model: "mock",
+    });
+
+    await invoke();
+
+    expect(chatCompletionWithRetry).not.toHaveBeenCalled();
+    expect(updateBible).not.toHaveBeenCalled();
+    expect(createChapter.mock.calls[0][0].data.status).toBe("done");
+    expect(runUpdate.mock.calls[0][0].data.config).toMatchObject({
+      flagged_chapters: [expect.objectContaining({ reason: expect.stringContaining("跳过剧情记忆写入") })],
+    });
+  });
+
+  it("still halts on moderation block even when autonomous_loop is enabled", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { autonomous_loop: true, judge_mode: "off" } }));
+    moderateContent.mockResolvedValueOnce({ allowed: false, reason: "blocked" });
+
+    await invoke();
+
+    expect(markNeedsReview).toHaveBeenCalledWith("run-1", expect.stringContaining("内容审核"));
+    expect(createChapter).not.toHaveBeenCalled();
+  });
+
+  it("creates a completed generation alert when the final chapter of a run finishes", async () => {
+    getRun.mockResolvedValue(makeRun({ current_chapter: 7, total_chapters: 8, config: { autonomous_loop: true, judge_mode: "off" } }));
+    runLatest.mockResolvedValue(makeRun({ current_chapter: 7, total_chapters: 8, config: { autonomous_loop: true, judge_mode: "off" } }));
+    runChapterPipeline.mockResolvedValueOnce({
+      chapterIndex: 8,
+      title: "第8章",
+      content: "沈言斩断旧约，尘埃落定。",
+      criticIssues: [],
+      revisedRounds: 0,
+      rawCleanupHits: [],
+      cost: { cny: 0.01, tokenIn: 1, tokenOut: 1 },
+      model: "mock",
+    });
+
+    await invoke({ novel_id: "novel-1", chapter_index: 8, run_id: "run-1" });
+
+    expect(runUpdate).toHaveBeenCalledWith({
+      where: { id: "run-1" },
+      data: expect.objectContaining({ status: "completed", current_chapter: 8 }),
+    });
+    expect(alertUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { run_id_kind: { run_id: "run-1", kind: "completed" } },
+        create: expect.objectContaining({
+          run_id: "run-1",
+          kind: "completed",
+          message: expect.stringContaining("《逆魂纪》已完成全部 8 章创作"),
+        }),
+      }),
+    );
   });
 });

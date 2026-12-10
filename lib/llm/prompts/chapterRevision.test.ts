@@ -82,7 +82,20 @@ describe("buildChapterRevisionPrompt", () => {
     expect(system.content).toContain("修 prose_quality");
     expect(system.content).toContain("打散句首重复");
     expect(system.content).toContain("修 logic_chain");
-    expect(system.content).toContain("补上动机与因果连接");
+    expect(system.content).toContain("删减脱离主线的插叙/追述");
+  });
+
+  it("injects structuralRewrite authorization and word-count cap when requested", () => {
+    const [system] = buildChapterRevisionPrompt({
+      context,
+      chapterContent: "冗长草稿",
+      issues: [{ type: "logic_chain", severity: "major", description: "中段断裂" }],
+      structuralRewrite: true,
+      targetWordCount: 3000,
+    });
+    expect(system.content).toContain("结构重组授权（深度返工）");
+    expect(system.content).toContain("2250–3600 字之间");
+    expect(system.content).toContain("必须主动压缩冗余铺陈");
   });
 
   it("omits type-specific guidance when no countable issue types are present", () => {

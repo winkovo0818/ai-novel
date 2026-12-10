@@ -11,6 +11,7 @@ describe("generation chain reconciliation", () => {
     expect(generationJobWhere(row()).AND).toContainEqual({ payload: { path: ["chapter_index"], equals: 9 } });
     expect(generationJobWhere(row()).type).toEqual({ in: ["generate_chapter", "backfill_state"] });
     expect(generationJobWhere(row({ status: "planning" })).AND).toContainEqual({ payload: { path: ["target_chapters"], equals: 18 } });
+    expect(generationJobWhere(row({ status: "planning" })).type).toEqual({ in: ["bootstrap_novel", "plan_outline"] });
   });
   it.each(["running", "planning"])("recreates a missing %s successor", async status => {
     m.latest.mockResolvedValue(row({ status })); expect(await reconcileGenerationRuns("n")).toBe(1);
@@ -34,5 +35,10 @@ describe("generation chain reconciliation", () => {
   it("also schedules runs with no cap, and does not count a deduplication race as a repair", async () => {
     m.latest.mockResolvedValue(row({ cost_cap_cny: null })); m.job.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce({ status: "pending" });
     expect(await reconcileGenerationRuns()).toBe(0); expect(m.create).not.toHaveBeenCalled();
+  });
+  it("schedules bootstrap_novel when planning run has no BibleDraft yet", async () => {
+    const txWithBible = { ...tx, bibleDraft: { findUnique: vi.fn().mockResolvedValue(null) } };
+    expect(await ensureGenerationJob(txWithBible as unknown as Prisma.TransactionClient, row({ status: "planning" }))).toBe(true);
+    expect(m.create.mock.calls[0][0].data.type).toBe("bootstrap_novel");
   });
 });

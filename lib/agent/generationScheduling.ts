@@ -5,10 +5,14 @@ import { prisma } from "@/lib/db";
 /** Identify one stage so an older finishing lease cannot suppress its successor. */
 export function generationJobWhere(run: NovelGenerationRun): Prisma.BackgroundJobWhereInput {
   const planning = run.status === "planning";
-  return { novel_id: run.novel_id, type: planning ? "plan_outline" : { in: ["generate_chapter", "backfill_state"] }, AND: [
-    { payload: { path: ["run_id"], equals: run.id } },
-    { payload: { path: [planning ? "target_chapters" : "chapter_index"], equals: planning ? run.total_chapters : run.current_chapter + 1 } },
-  ] };
+  return {
+    novel_id: run.novel_id,
+    type: planning ? { in: ["bootstrap_novel", "plan_outline"] } : { in: ["generate_chapter", "backfill_state"] },
+    AND: [
+      { payload: { path: ["run_id"], equals: run.id } },
+      { payload: { path: [planning ? "target_chapters" : "chapter_index"], equals: planning ? run.total_chapters : run.current_chapter + 1 } },
+    ],
+  };
 }
 
 /** Caller holds the per-novel advisory lock (or the run row lock). */
@@ -17,9 +21,22 @@ export async function ensureGenerationJob(tx: Prisma.TransactionClient, run: Nov
   const inflight = await tx.backgroundJob.findFirst({ where: { ...where, status: { in: ["pending", "running"] } } });
   if (inflight) return false;
   const planning = run.status === "planning";
-  await tx.backgroundJob.create({ data: { novel_id: run.novel_id, type: planning ? "plan_outline" : "generate_chapter", status: "pending",
-    payload: { novel_id: run.novel_id, run_id: run.id,
-      ...(planning ? { target_chapters: run.total_chapters } : { chapter_index: run.current_chapter + 1 }) } } });
+  const hasBible = planning
+    ? (tx.bibleDraft ? Boolean(await tx.bibleDraft.findUnique({ where: { novel_id: run.novel_id }, select: { id: true } })) : true)
+    : true;
+  const jobType = planning ? (hasBible ? "plan_outline" : "bootstrap_novel") : "generate_chapter";
+  await tx.backgroundJob.create({
+    data: {
+      novel_id: run.novel_id,
+      type: jobType,
+      status: "pending",
+      payload: {
+        novel_id: run.novel_id,
+        run_id: run.id,
+        ...(planning ? { target_chapters: run.total_chapters } : { chapter_index: run.current_chapter + 1 }),
+      },
+    },
+  });
   return true;
 }
 

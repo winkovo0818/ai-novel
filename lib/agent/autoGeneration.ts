@@ -113,12 +113,16 @@ export async function resumeGeneration(id: string, runId: string, automatic = fa
     let status: "completed" | "planning" | "running" = "completed";
     if (current < total) {
       const row = await tx.bibleDraft.findUnique({ where: { novel_id: id } });
-      const bible = BibleDraftSchema.safeParse(row?.content);
-      if (!bible.success) return { error: "作品设定不合法，请修复后恢复" };
-      const outline = getAllChapters(bible.data).sort((a, b) => a.index - b.index);
-      if (outline.some((chapter, i) => chapter.index !== i + 1)) return { error: "大纲章节编号缺失或重复，请修复后恢复" };
-      const outlined = outline.length;
-      status = outlined < total ? "planning" : "running";
+      if (!row && policy.autonomous_loop) {
+        status = "planning";
+      } else {
+        const bible = BibleDraftSchema.safeParse(row?.content);
+        if (!bible.success) return { error: "作品设定不合法，请修复后恢复" };
+        const outline = getAllChapters(bible.data).sort((a, b) => a.index - b.index);
+        if (outline.some((chapter, i) => chapter.index !== i + 1)) return { error: "大纲章节编号缺失或重复，请修复后恢复" };
+        const outlined = outline.length;
+        status = outlined < total ? "planning" : "running";
+      }
     }
     const locked = await tx.novelGenerationRun.updateMany({ where: { id: runId, status: latest.status, updated_at: latest.updated_at, pause_reason: latest.pause_reason, resume_after: latest.resume_after },
       data: { status, current_chapter: current, total_chapters: total, last_error: null, pause_reason: null, resume_after: null, last_progress_at: now } });

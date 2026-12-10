@@ -1,11 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const findMany = vi.fn();
+const runFindMany = vi.fn();
 const getRequiredUserId = vi.fn();
 
 vi.mock("@/lib/db", () => ({
   prisma: {
     novel: { findMany },
+    novelGenerationRun: { findMany: runFindMany },
   },
 }));
 
@@ -16,6 +18,7 @@ vi.mock("@/lib/auth/session", () => ({
 describe("GET /api/novels", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    runFindMany.mockResolvedValue([]);
   });
 
   it("returns 401 when not authenticated", async () => {
@@ -42,5 +45,24 @@ describe("GET /api/novels", () => {
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { user_id: "user-1", deleted_at: null } }),
     );
+  });
+
+  it("attaches the latest non-cancelled generation run when present", async () => {
+    getRequiredUserId.mockResolvedValue("user-1");
+    findMany.mockResolvedValue([
+      { id: "n1", title: "剑骨焚天", created_at: new Date("2026-12-10"), chapters: [], bible: { id: "b1" } },
+    ]);
+    runFindMany.mockResolvedValue([
+      { novel_id: "n1", status: "running", current_chapter: 9, total_chapters: 10 },
+    ]);
+    const { GET } = await import("./route");
+    const res = await GET();
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.data[0].latest_run).toEqual({
+      status: "running",
+      current_chapter: 9,
+      total_chapters: 10,
+    });
   });
 });

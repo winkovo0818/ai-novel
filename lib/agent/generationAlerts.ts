@@ -61,8 +61,17 @@ export async function reconcileGenerationAlerts(novelId?: string, now = new Date
     if (runs.length < 100) break;
     cursor = runs.at(-1)!.id;
   }
-  // Terminal tasks no longer need an action alert.
-  await prisma.novelGenerationAlert.updateMany({ where: { resolved_at: null, run: { status: { in: ["completed", "cancelled"] } } }, data: { resolved_at: now } });
+  // Terminal tasks no longer need action alerts; keep unread completion alerts on completed runs.
+  await prisma.novelGenerationAlert.updateMany({
+    where: {
+      resolved_at: null,
+      OR: [
+        { run: { status: "cancelled" } },
+        { run: { status: "completed" }, kind: { not: "completed" } },
+      ],
+    },
+    data: { resolved_at: now },
+  });
   if (dispatches.length > 0) {
     await Promise.allSettled(dispatches.map((event) => sendGenerationAlertWebhook(event)));
   }

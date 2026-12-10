@@ -1,8 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { runChapterPipeline, reviseChapterForMacroFeedback, type ChapterPipelineResult } from "@/lib/agent/chapterPipeline";
+import type { CriticIssue } from "@/lib/agent/contracts";
 import { getRun, markNeedsReview } from "@/lib/agent/generationRun";
-import { computeChapterRunTransition, DEFAULT_JUDGE_MACRO_THRESHOLD, generationPolicy } from "@/lib/agent/generationPolicy";
+import { computeChapterRunTransition, DEFAULT_JUDGE_MACRO_THRESHOLD, generationPolicy, type FlaggedChapter } from "@/lib/agent/generationPolicy";
 import { DEFAULT_QUALITY_FLOOR, evaluateChapterGate } from "@/lib/agent/qualityGate";
 import type { QualityChapterInput } from "@/lib/evals/novelQuality";
 import type { JudgeVerdict } from "@/lib/evals/llmJudge";
@@ -20,7 +21,8 @@ import { overduePayoffs } from "@/lib/agent/volumePlan";
 import { generationCallContext } from "@/lib/agent/generationExecution";
 import { scoreJudgeAttempt } from "@/lib/evals/judgeSnapshot";
 import { resolveRunAgentModel } from "@/lib/llm/modelRouting";
-import { logInfo } from "@/lib/observability/logger";
+import { sendGenerationAlertWebhook, type GenerationAlertWebhookEvent } from "@/lib/observability/alertWebhook";
+import { logInfo, logWarn } from "@/lib/observability/logger";
 import { JobDeferredError } from "./deferred";
 import type { JobExecution } from "./execution";
 import { getJobTypeConfig } from "./queue";
@@ -124,6 +126,8 @@ export async function handleGenerateChapter(payload: Prisma.JsonValue, execution
     const asyncShadowEnv = ["1", "true"].includes(process.env.JOB_JUDGE_ASYNC_SHADOW?.trim().toLowerCase() ?? "");
     const asyncShadowJudge = policy.judge_mode === "shadow" && (policy.judge_async_shadow ?? asyncShadowEnv);
     let judgeBlockReason: string | null = null;
+    let lastJudgeMacro: number | null = null;
+    let selfHealed = false;
     let pendingShadowJudgePayload: Prisma.InputJsonValue | null = null;
     if (policy.judge_mode !== "off") {
       // 悬置期待账本（2026-10-03 裁决）：judge 需要看见跨章延宕循环才能识别
@@ -194,6 +198,7 @@ export async function handleGenerateChapter(payload: Prisma.JsonValue, execution
           });
         }
         if (assessment) {
+          lastJudgeMacro = assessment.macro ?? null;
           const { verdict, comparable, macro, wouldBlock } = assessment;
           if (policy.judge_mode === "shadow") {
             logInfo("gate.judge.shadow", { novel_id, chapter_index, heuristic_pct: gate.scorePct,
@@ -204,12 +209,165 @@ export async function handleGenerateChapter(payload: Prisma.JsonValue, execution
         }
       }
     }
+
+    // 计入章内 Critic → Revise 成功救回并通过质检的自愈次数。
+    if (result.revisedRounds > 0 && gate.pass && !judgeBlockReason) {
+      selfHealed = true;
+    }
+
+    // L1 autonomous loop: run targeted self-healing revisions forwarding Critic + Gate/Judge issues.
+    // If the inner Critic→Revise loop already ran (>=1 pass) and no macro Judge block exists,
+    // consolidate outer self-healing to 1 deep structural pass instead of repeating 2 more passes.
+    if (policy.autonomous_loop && (!gate.pass || judgeBlockReason)) {
+      const openExpectations = collectOpenExpectations(memory.state, chapter_index);
+      const alreadyCriticRevised =
+        result.revisedRounds > 0
+        && !judgeBlockReason
+        && countBlockingCriticIssues(result.criticIssues) > 0;
+      const maxSelfHealAttempts = alreadyCriticRevised ? 1 : 2;
+      for (let healAttempt = 0; healAttempt < maxSelfHealAttempts && (!gate.pass || Boolean(judgeBlockReason)); healAttempt += 1) {
+        const prevBlocking = countBlockingCriticIssues(result.criticIssues);
+        const summaryParts = [
+          !gate.pass ? `质量门控未达标（${gate.scorePct?.toFixed(1) ?? "?"}分）：${gate.reason ?? "未通过"}` : null,
+          judgeBlockReason,
+        ].filter((part): part is string => Boolean(part));
+        const needsMacroHint = Boolean(judgeBlockReason) || prevBlocking === 0;
+        try {
+          const healed = await reviseChapterForMacroFeedback({
+            model: writerModel,
+            criticModel,
+            novelId: novel_id,
+            userId,
+            signal: execution?.signal,
+            bible: { ...bible, story_state: memory.state },
+            volumeArc: arc,
+            profile,
+            chapters: novel.chapters,
+            chapterIndex: chapter_index,
+            novelSummary: novel.novel_summary?.summary,
+            volumeSummaries: novel.volume_summaries,
+            title: result.title,
+            content: result.content,
+            criticIssues: result.criticIssues,
+            ...(needsMacroHint
+              ? {
+                  macroFeedback: {
+                    macroScore: lastJudgeMacro ?? 0,
+                    threshold: macroThreshold,
+                    summary: summaryParts.join("；") || "请强化冲突推进、人物动机闭环并去除模板腔",
+                    weakDimensions: [],
+                    openExpectations,
+                  },
+                }
+              : {}),
+          });
+          result = {
+            ...result,
+            cost: {
+              cny: result.cost.cny + healed.cost.cny,
+              tokenIn: result.cost.tokenIn + healed.cost.tokenIn,
+              tokenOut: result.cost.tokenOut + healed.cost.tokenOut,
+            },
+          };
+          const healedModeration = await moderateContent({ route: "/jobs/generate_chapter", text: healed.content, userId, novelId: novel_id });
+          if (!healedModeration.allowed) {
+            if (run) await markNeedsReview(run.id, `第 ${chapter_index} 章触发内容审核：${healedModeration.reason ?? "MODERATION_BLOCKED"}`);
+            return;
+          }
+          const healedWindow = buildQualityWindow(novel.chapters, chapter_index, { ...healed, rawCleanupHits: result.rawCleanupHits }, bible);
+          const healedGate = evaluateChapterGate(healedWindow, bible, {
+            qualityFloor: run?.quality_floor,
+            criticIssues: healed.criticIssues,
+          });
+          let healedJudgeBlock: string | null = null;
+          if (policy.judge_mode === "enforce" && healedGate.pass) {
+            const healedAssessment = await scoreJudgeAttempt({
+              window: healedWindow,
+              bible,
+              openExpectations,
+              novelId: novel_id,
+              runId: run_id,
+              chapterIndex: chapter_index,
+              mode: policy.judge_mode,
+              model: judgeModel,
+              qualityFloor: run?.quality_floor ?? DEFAULT_QUALITY_FLOOR,
+              heuristicPct: healedGate.scorePct,
+              gatePass: healedGate.pass,
+              macroThreshold,
+            });
+            if (healedAssessment) {
+              lastJudgeMacro = healedAssessment.macro ?? lastJudgeMacro;
+              if (healedAssessment.wouldBlock) {
+                healedJudgeBlock = `LLM Judge 宏观结构评分 ${healedAssessment.macro}/10 < ${macroThreshold}：${healedAssessment.verdict.summary}`;
+              }
+            }
+          }
+          const healedBlocking = countBlockingCriticIssues(healed.criticIssues);
+          const clearedAll = healedGate.pass && !healedJudgeBlock;
+          const clearedGate = healedGate.pass && !gate.pass;
+          const improvedScore = (healedGate.scorePct ?? 0) > (gate.scorePct ?? 0);
+          const reducedBlocking = healedBlocking < prevBlocking;
+          const shouldAdopt =
+            clearedAll
+            || clearedGate
+            || reducedBlocking
+            || (healedBlocking === prevBlocking && improvedScore);
+          if (shouldAdopt) {
+            result = {
+              ...healed,
+              cost: result.cost,
+              rawCleanupHits: result.rawCleanupHits,
+            };
+            qualityWindow = healedWindow;
+            gate = healedGate;
+            judgeBlockReason = healedJudgeBlock;
+            if (clearedAll || clearedGate || reducedBlocking) {
+              selfHealed = true;
+            }
+          }
+          if (clearedAll) break;
+        } catch (error) {
+          if (error instanceof JobDeferredError) throw error;
+          logWarn("jobs.generate_chapter.self_heal_failed", {
+            novel_id,
+            chapter_index,
+            heal_attempt: healAttempt + 1,
+            error: error instanceof Error ? error.message : "self-heal failed",
+          });
+          break;
+        }
+      }
+    }
+
+    const criticalFactBlocked =
+      Boolean(policy.autonomous_loop) && hasCriticalFactConflict(result.criticIssues);
     // Failed output remains an editable draft; it never receives done status.
-    let state = (gate.pass && !judgeBlockReason) ? await chapterStateDiff(novel_id, recalledBible, result, stateModel, memory.state, policy.max_state_changes) : { reason: judgeBlockReason ?? gate.reason };
+    let state = criticalFactBlocked
+      ? { reason: "本章残留严重事实冲突，已跳过剧情记忆写入以防污染后续章节" }
+      : (gate.pass && !judgeBlockReason) || (policy.autonomous_loop && result.content.trim().length > 0)
+        ? await chapterStateDiff(novel_id, recalledBible, result, stateModel, memory.state, policy.max_state_changes)
+        : { reason: judgeBlockReason ?? gate.reason };
+    if (!criticalFactBlocked && policy.autonomous_loop && !state.bible && result.content.trim().length > 0 && (policy.max_state_changes ?? 30) < 40) {
+      const relaxed = await chapterStateDiff(novel_id, recalledBible, result, stateModel, memory.state, 40);
+      if (relaxed.bible) {
+        state = relaxed;
+        selfHealed = true;
+      }
+    }
     const overdue = state.bible ? overduePayoffs(arc, state.bible.story_state, chapter_index) : [];
-    if (overdue.length) state = { reason: `本章已到线索回收期限：${overdue.join("、")}` };
+    if (overdue.length && !policy.autonomous_loop) {
+      state = { reason: `本章已到线索回收期限：${overdue.join("、")}` };
+    }
+    const flagReasons: string[] = [];
+    if (policy.autonomous_loop) {
+      if (!gate.pass) flagReasons.push(gate.reason ?? "质量门控未达标");
+      if (judgeBlockReason) flagReasons.push(judgeBlockReason);
+      if (!state.bible) flagReasons.push(state.reason ?? "剧情状态同步未完成");
+      if (overdue.length > 0) flagReasons.push(`已到线索回收期限：${overdue.join("、")}`);
+    }
     const stateDiffOnlyFailure = gate.pass && !judgeBlockReason && !state.bible && overdue.length === 0;
-    const accepted = gate.pass && !judgeBlockReason && Boolean(state.bible);
+    const accepted = policy.autonomous_loop ? true : gate.pass && !judgeBlockReason && Boolean(state.bible);
+    let completionAlertEvent: GenerationAlertWebhookEvent | null = null;
     try {
       await prisma.$transaction(async tx => {
         await execution?.assertActive(tx);
@@ -267,7 +425,55 @@ export async function handleGenerateChapter(payload: Prisma.JsonValue, execution
             failureReason: state.reason ?? gate.reason,
             stateDiffOnlyFailure,
           });
-          await tx.novelGenerationRun.update({ where: { id: run.id }, data: transition.updateData });
+          let nextFlaggedCount = 0;
+          let runUpdateData: Prisma.NovelGenerationRunUpdateInput = transition.updateData;
+          if (policy.autonomous_loop) {
+            const latestConfig = isPlainRecord(latest.config) ? latest.config : {};
+            const latestPolicy = generationPolicy(latestConfig);
+            const prevFlagged = latestPolicy.flagged_chapters ?? [];
+            const nextFlagged = mergeFlaggedChapters(prevFlagged, chapter_index, flagReasons, {
+              scorePct: gate.scorePct,
+              judgeMacro: lastJudgeMacro,
+              selfHealed,
+            });
+            nextFlaggedCount = nextFlagged.length;
+            const prevHealCount = latestPolicy.self_heal_count ?? 0;
+            const nextHealCount = prevHealCount + (selfHealed ? 1 : 0);
+            if (selfHealed || flagReasons.length > 0 || prevFlagged.length !== nextFlagged.length) {
+              runUpdateData = {
+                ...transition.updateData,
+                config: {
+                  ...latestConfig,
+                  self_heal_count: nextHealCount,
+                  flagged_chapters: nextFlagged,
+                } as Prisma.InputJsonValue,
+              };
+            }
+          }
+          await tx.novelGenerationRun.update({ where: { id: run.id }, data: runUpdateData });
+          if (transition.status === "completed" && tx.novelGenerationAlert) {
+            const now = new Date();
+            const message = nextFlaggedCount > 0
+              ? `《${novel.title}》已完成全部 ${chapter_index} 章创作（其中 ${nextFlaggedCount} 章建议重点抽检），请前往验收`
+              : `《${novel.title}》已完成全部 ${chapter_index} 章创作，请前往验收`;
+            await tx.novelGenerationAlert.upsert({
+              where: { run_id_kind: { run_id: run.id, kind: "completed" } },
+              create: { run_id: run.id, kind: "completed", message },
+              update: { message, read_at: null, resolved_at: null, created_at: now },
+            });
+            completionAlertEvent = {
+              runId: run.id,
+              novelId: novel_id,
+              novelTitle: novel.title,
+              kind: "completed",
+              message,
+              status: "completed",
+              pauseReason: null,
+              currentChapter: chapter_index,
+              totalChapters: latest.total_chapters,
+              occurredAt: now.toISOString(),
+            };
+          }
           if (transition.nextJob) {
             await tx.backgroundJob.create({ data: {
               type: transition.nextJob.type,
@@ -280,6 +486,9 @@ export async function handleGenerateChapter(payload: Prisma.JsonValue, execution
         }
         execution?.signal.throwIfAborted();
       });
+      if (completionAlertEvent) {
+        await sendGenerationAlertWebhook(completionAlertEvent).catch(() => {});
+      }
     } catch (error) {
       if (typeof error === "object" && error !== null && "code" in error && ["P2002", "P2025"].includes(String(error.code))) {
         if (run) await markNeedsReview(run.id, `第 ${chapter_index} 章或作品设定已被修改，生成结果未覆盖原文`);
@@ -336,4 +545,39 @@ function extractMacroFeedback(
     weakDimensions,
     openExpectations,
   };
+}
+
+function countBlockingCriticIssues(issues: ReadonlyArray<CriticIssue>): number {
+  return issues.filter((issue) => issue.severity === "critical" || issue.severity === "major").length;
+}
+
+const FACT_CONFLICT_TYPES = new Set<CriticIssue["type"]>(["character", "world_rule", "timeline", "plot_thread"]);
+
+function hasCriticalFactConflict(issues: ReadonlyArray<CriticIssue>): boolean {
+  return issues.some((issue) => issue.severity === "critical" && FACT_CONFLICT_TYPES.has(issue.type));
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function mergeFlaggedChapters(
+  existing: ReadonlyArray<FlaggedChapter>,
+  chapterIndex: number,
+  reasons: ReadonlyArray<string>,
+  meta: { scorePct?: number; judgeMacro: number | null; selfHealed: boolean },
+): FlaggedChapter[] {
+  const withoutCurrent = existing.filter((item) => item.chapter_index !== chapterIndex);
+  if (reasons.length === 0) return withoutCurrent;
+  return [
+    ...withoutCurrent,
+    {
+      chapter_index: chapterIndex,
+      reason: reasons.join("；").slice(0, 1000),
+      ...(typeof meta.scorePct === "number" ? { score_pct: meta.scorePct } : {}),
+      judge_macro: meta.judgeMacro,
+      self_healed: meta.selfHealed,
+      flagged_at: new Date().toISOString(),
+    },
+  ].sort((a, b) => a.chapter_index - b.chapter_index);
 }

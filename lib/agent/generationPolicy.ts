@@ -5,6 +5,16 @@ import { generationBudgetPause } from "./generationBudget";
 
 export const DEFAULT_JUDGE_MACRO_THRESHOLD = 5;
 
+export const FlaggedChapterSchema = z.object({
+  chapter_index: z.number().int().positive(),
+  reason: z.string().min(1).max(1000),
+  score_pct: z.number().min(0).max(100).optional(),
+  judge_macro: z.number().min(0).max(10).nullable().optional(),
+  self_healed: z.boolean().default(false),
+  flagged_at: z.string().min(1).optional(),
+});
+export type FlaggedChapter = z.infer<typeof FlaggedChapterSchema>;
+
 export const AgentModelOverridesSchema = z.object({
   writer: z.string().trim().min(1).max(120).optional(),
   critic: z.string().trim().min(1).max(120).optional(),
@@ -43,7 +53,20 @@ export const GenerationPolicySchema = z.object({
   judge_max_revisions: z.number().int().min(0).max(2).optional(),
   /** Run Shadow Judge asynchronously as a low-priority `judge_chapter` job instead of blocking chapter commit. */
   judge_async_shadow: z.boolean().optional(),
+  /** Enable L1 autonomous multi-agent loop (never stall on single-chapter quality/state issues). */
+  autonomous_loop: z.boolean().optional(),
+  /** Original one-sentence idea used to bootstrap this novel autonomously. */
+  idea: z.string().trim().min(1).max(2000).optional(),
+  /** Autopilot tier identifier (`short` | `medium` | `long`). */
+  tier: z.enum(["short", "medium", "long"]).optional(),
+  /** Whether the user explicitly supplied a title rather than letting bootstrap_novel name it. */
+  custom_title: z.boolean().optional(),
+  /** Count of chapters automatically healed after an initial quality/state-diff issue. */
+  self_heal_count: z.number().int().nonnegative().optional(),
+  /** Chapters flagged for user spot-checking during acceptance without halting the loop. */
+  flagged_chapters: z.array(FlaggedChapterSchema).optional(),
 });
+export type GenerationPolicy = z.infer<typeof GenerationPolicySchema>;
 
 /** Legacy runs did not persist a policy. Malformed policies fail closed. */
 export function generationPolicy(config: unknown) {

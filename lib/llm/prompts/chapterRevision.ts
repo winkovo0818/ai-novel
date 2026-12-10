@@ -20,6 +20,10 @@ export interface BuildChapterRevisionPromptInput {
   chapterContent: string;
   issues: CriticIssue[];
   macroFeedback?: MacroRevisionFeedback;
+  /** 深度结构重组授权：允许删减偏离主线的插叙、合并信息堆砌并重排中段/结尾骨架。 */
+  structuralRewrite?: boolean;
+  /** 目标字数：修订时防止篇幅过度膨胀或严重缩水。 */
+  targetWordCount?: number;
 }
 
 export interface BuildLocalChapterRevisionPromptInput {
@@ -43,7 +47,7 @@ const LOCAL_OPERATION_INSTRUCTIONS: Record<ChapterRevisionOperation, string> = {
 };
 
 export function buildChapterRevisionPrompt(input: BuildChapterRevisionPromptInput): ChatMessage[] {
-  const { context, chapterContent, issues, macroFeedback } = input;
+  const { context, chapterContent, issues, macroFeedback, structuralRewrite, targetWordCount } = input;
   const bible = context.bible;
   const protagonist = bible.characters.find((c) => c.role === "protagonist");
   const previousContext = context.previousSummaries.map((s) => wrap(s.summary, "previous_summary")).join("\n\n");
@@ -60,7 +64,10 @@ export function buildChapterRevisionPrompt(input: BuildChapterRevisionPromptInpu
     typeGuidance.push('- 修 prose_quality：打散句首重复（改写相邻段落的起始结构，别再用同一主语+动词开头）、拆掉三连排比/列举（改写成带动作或细节的句子，不要"一个…一种…一道…"）、删聊天机器人套话（"如果你愿意""可以认为""值得注意的是"等）。保留剧情事实与信息量。');
   }
   if (issueTypes.has("logic_chain")) {
-    typeGuidance.push("- 修 logic_chain：为堆叠的事件补上动机与因果连接（为什么做 → 遇到什么阻碍 → 怎么行动 → 得到什么结果），让主链可读；只能用已确立的设定，不得新增与 Bible 冲突的因果。");
+    typeGuidance.push("- 修 logic_chain：明确允许删减脱离主线的插叙/追述、合并松散的信息堆砌段落、重写中段或结尾的因果与空间衔接，不必逐段保留旧骨架；补全「目标 → 阻碍 → 行动 → 空间/动作过渡 → 可记录结果」主链，只能使用已确立的设定。");
+  }
+  if (structuralRewrite) {
+    typeGuidance.push("- 结构重组授权（深度返工）：上一轮常规润色未能消除阻塞问题。现在授权你直接重组问题段落与结尾骨架、调整事件顺序、删掉跑题枝蔓并补齐空间位置与因果链，严禁只换同义词或微调语序。");
   }
   if (macroFeedback) {
     typeGuidance.push("- 修宏观结构循环（LLM Judge 拦截）：打断「再探一次—半个答案—收好—大事再说」的拖延闭环。本章必须把至少一条悬置线索推进到实质兑现或不可逆代价（控制权/关系/秘密暴露/物理危机落地），不能只留下更大疑问或收好线索待用；同时严格维持既有事实一致性。");
@@ -79,6 +86,10 @@ export function buildChapterRevisionPrompt(input: BuildChapterRevisionPromptInpu
     }`
     : "";
 
+  const wordCapRule = targetWordCount && targetWordCount > 0
+    ? `\n- 篇幅控制：修订后正文控制在 ${Math.max(1200, Math.round(targetWordCount * 0.75))}–${Math.round(targetWordCount * 1.2)} 字之间；若原候选稿超过 ${Math.round(targetWordCount * 1.2)} 字，必须主动压缩冗余铺陈、重复对话和枝蔓信息。`
+    : "";
+
   return [
     {
       role: "system",
@@ -91,10 +102,10 @@ ${HUMAN_STYLE_DIRECTIVE}
 硬规则：
 - 只输出修订后的章节正文，不要 Markdown 标题，不要解释。
 - 优先修复审校意见中的 major / critical 问题。
-- 保留原候选稿中可用的剧情、语气和细节，不要整章重写成无关内容。
+- 保留原候选稿中可用的剧情与核心事实，不要改写成无关故事；但发现结构断裂、插叙跑题或冗余堆砌时，可大胆删改重排。
 - 不得违反 Story Bible、世界规则、人物动机和前文摘要。
 - 修订必须彻底：修复一个问题时不要引入新矛盾，也不要留下原问题换个说法的残留。
-- 修订时同样要符合"人工痕迹要求"——审校意见的"语言生硬"类问题往往就是 AI 痕迹问题。
+- 修订时同样要符合"人工痕迹要求"——审校意见的"语言生硬"类问题往往就是 AI 痕迹问题。${wordCapRule}
 - 避免裸露、色情、违反中国法律的内容。${typeGuidanceText}`,
     },
     {
@@ -238,6 +249,70 @@ ${wrap(selectedText, "chapter_content")}
 ${afterContext.trim() ? wrap(afterContext, "chapter_content") : "无"}
 
 现在只输出改写后的局部正文。`,
+    },
+  ];
+}
+
+export interface BuildFullChapterReworkPromptInput {
+  context: ChapterContext;
+  chapterContent: string;
+  instruction: string;
+}
+
+/**
+ * Full-chapter rewrite prompt driven by a user's one-sentence natural-language
+ * acceptance feedback while preserving Bible continuity and prior context.
+ */
+export function buildFullChapterReworkPrompt(input: BuildFullChapterReworkPromptInput): ChatMessage[] {
+  const { context, chapterContent, instruction } = input;
+  const bible = context.bible;
+  const protagonist = bible.characters.find((c) => c.role === "protagonist");
+  const previousContext = context.previousSummaries
+    .map((s) => wrap(s.summary, "previous_summary"))
+    .join("\n\n");
+
+  return [
+    {
+      role: "system",
+      content: `你是中文长篇小说精修与返工助手。用户正在验收成书，并给出了一句自然语言返工指令。你的任务是按用户指令精修或重写整章正文。
+
+${PROMPT_SAFETY_PREAMBLE}
+
+${HUMAN_STYLE_DIRECTIVE}
+
+硬规则：
+- 只输出修改后的完整章节正文，不要 Markdown 标题，不要开场白、说明或后记。
+- 严格落实用户的修改意见，把改动写进具体的动作、对话、因果与情绪转折中。
+- 除用户指令明确要求调整的部分外，尽量保留原章可用的设定细节与衔接信息，不要无故破坏前后文连贯。
+- 不得违反 Story Bible、世界规则、人物性格与前文已确立的事实。
+- 避免裸露、色情、违反中国法律的内容。`,
+    },
+    {
+      role: "user",
+      content: `${formatVolumeArc(context.volumeArc)}\n\n小说标题：${wrap(bible.meta.suggested_title, "outline_title")}
+章节：第 ${context.outline.chapterIndex} 章《${wrap(context.outline.title, "chapter_title")}》
+
+用户返工指令：
+${wrap(instruction, "user_query")}
+
+章节大纲：
+${context.outline.summary ? wrap(context.outline.summary, "outline_summary") : "本章未预设大纲，请基于前文摘要推进。"}
+
+近 ${context.previousSummaries.length} 章摘要：
+${previousContext.trim() || "无"}
+
+主角：
+- 姓名：${wrapOr(protagonist?.name, "character_name", "主角")}
+- 性格：${wrapOr(protagonist?.personality, "character_personality", "待定")}
+- 动机：${wrapOr(protagonist?.motivation, "character_motivation", "待定")}
+
+世界规则：
+${bible.world.rules.map((rule) => `- ${wrap(rule, "world_rule")}`).join("\n")}
+
+当前章节原文：
+${wrap(chapterContent.slice(0, 14000), "chapter_content")}
+
+现在请按用户返工指令输出修改后的完整章节正文。`,
     },
   ];
 }

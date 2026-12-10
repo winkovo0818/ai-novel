@@ -460,6 +460,8 @@ describe("buildChapterPrompt", () => {
     // genreDirective lands in the style directives list of the system message.
     expect(systemContent).toContain("悬疑/推理题材");
     expect(systemContent).toContain("线索必须能在后续章节被回收");
+    expect(systemContent).toContain("严格控制在 2250–3600 字区间内");
+    expect(systemContent).toContain("禁止超过 3600 字");
   });
 
   describe("prompt-injection isolation", () => {

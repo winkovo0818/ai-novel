@@ -4,9 +4,9 @@ import type { BackgroundJob } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { type JobExecution, createJobExecution } from "./execution";
 
-export type JobType = "summarize_chapter" | "index_chapter" | "refresh_summaries" | "generate_chapter" | "plan_outline" | "backfill_state" | "judge_chapter";
-export const JOB_TYPES: readonly JobType[] = ["summarize_chapter", "index_chapter", "refresh_summaries", "generate_chapter", "plan_outline", "backfill_state", "judge_chapter"] as const;
-const NOVEL_SERIAL_JOB_TYPES: readonly JobType[] = ["generate_chapter", "plan_outline", "backfill_state"];
+export type JobType = "summarize_chapter" | "index_chapter" | "refresh_summaries" | "generate_chapter" | "plan_outline" | "backfill_state" | "judge_chapter" | "bootstrap_novel" | "rework_chapter";
+export const JOB_TYPES: readonly JobType[] = ["summarize_chapter", "index_chapter", "refresh_summaries", "generate_chapter", "plan_outline", "backfill_state", "judge_chapter", "bootstrap_novel", "rework_chapter"] as const;
+const NOVEL_SERIAL_JOB_TYPES: readonly JobType[] = ["generate_chapter", "plan_outline", "backfill_state", "bootstrap_novel", "rework_chapter"];
 const NOVEL_SERIAL_JOB_TYPE_SET = new Set<string>(NOVEL_SERIAL_JOB_TYPES);
 
 export type JobStatus = "pending" | "running" | "done" | "failed";
@@ -128,6 +128,20 @@ const JOB_TYPE_CONFIG: Record<JobType, JobTypeConfig> = {
     maxConcurrent: numberFromEnv("JOB_JUDGE_CHAPTER_MAX_CONCURRENT", 2),
     perNovelMaxConcurrent: 1,
     defaultPriority: -10,
+  },
+  bootstrap_novel: {
+    timeoutMs: numberFromEnv("JOB_BOOTSTRAP_NOVEL_TIMEOUT_MS", 300_000),
+    maxAttempts: numberFromEnv("JOB_BOOTSTRAP_NOVEL_MAX_ATTEMPTS", 2),
+    maxConcurrent: numberFromEnv("JOB_BOOTSTRAP_NOVEL_MAX_CONCURRENT", 2),
+    perNovelMaxConcurrent: 1,
+    defaultPriority: 0,
+  },
+  rework_chapter: {
+    timeoutMs: numberFromEnv("JOB_REWORK_CHAPTER_TIMEOUT_MS", 300_000),
+    maxAttempts: numberFromEnv("JOB_REWORK_CHAPTER_MAX_ATTEMPTS", 2),
+    maxConcurrent: numberFromEnv("JOB_REWORK_CHAPTER_MAX_CONCURRENT", 2),
+    perNovelMaxConcurrent: 1,
+    defaultPriority: 2,
   },
 };
 
@@ -396,7 +410,7 @@ export async function runPendingJobsForNovel(novelId: string): Promise<number> {
   await sweepStaleRunningJobs(novelId);
 
   const pending = await prisma.backgroundJob.findMany({
-    where: { novel_id: novelId, status: "pending", type: { notIn: ["generate_chapter", "plan_outline", "backfill_state", "judge_chapter"] } },
+    where: { novel_id: novelId, status: "pending", type: { notIn: ["generate_chapter", "plan_outline", "backfill_state", "judge_chapter", "bootstrap_novel", "rework_chapter"] } },
     orderBy: [{ priority: "desc" }, { created_at: "asc" }],
     select: { id: true },
   });
