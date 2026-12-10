@@ -65,11 +65,11 @@ export default async function HomePage() {
       {/* ---- Nav ---- */}
       <nav className="fixed top-0 inset-x-0 z-50 h-16 flex items-center bg-[#080808]/80 backdrop-blur-xl border-b border-white/[0.04]">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-6 md:px-10">
-          <Link href="/" className="flex items-center gap-2.5 group" aria-label="AI Novel 首页">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#c8a45c] text-xs font-bold text-[#080808] group-hover:scale-105 transition-transform duration-300 shadow-[0_0_24px_-4px_rgba(200,164,92,0.3)]">
-              墨
+          <Link href="/" className="flex items-center gap-2.5 group" aria-label="Inkweft 首页">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#c8a45c] font-serif text-xs font-bold tracking-tight text-[#080808] group-hover:scale-105 transition-transform duration-300 shadow-[0_0_24px_-4px_rgba(200,164,92,0.3)]">
+              Iw
             </span>
-            <span className="text-sm font-bold tracking-wide text-[#e8e4dc]">AI Novel</span>
+            <span className="text-sm font-bold tracking-wide text-[#e8e4dc]">Inkweft</span>
           </Link>
           <div className="flex items-center gap-2">
             <Link
@@ -253,10 +253,10 @@ export default async function HomePage() {
       <footer className="px-6 py-12 border-t border-white/[0.04]">
         <div className="mx-auto max-w-7xl flex flex-col md:flex-row items-center justify-between gap-6 text-sm text-[#5a5550]">
           <div className="flex items-center gap-3">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#c8a45c]/10 text-[11px] font-bold text-[#c8a45c]">
-              墨
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#c8a45c]/10 font-serif text-[11px] font-bold tracking-tight text-[#c8a45c]">
+              Iw
             </span>
-            <span className="font-bold text-[#8a8580]">AI Novel</span>
+            <span className="font-bold text-[#8a8580]">Inkweft</span>
             <span className="text-[#5a5550]">面向长篇小说写作的 AI 辅助工作台。</span>
           </div>
           <div className="flex gap-6">

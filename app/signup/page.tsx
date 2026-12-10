@@ -65,8 +65,8 @@ export default function SignupPage() {
       <div className="w-full max-w-md animate-fade">
         <div className="bg-surface border border-border-subtle p-8 md:p-10 rounded-2xl shadow-xl">
           <div className="flex justify-center mb-6">
-            <div className="h-10 w-10 rounded-md bg-primary flex items-center justify-center text-white font-bold">
-              A
+            <div className="h-10 w-10 rounded-md bg-primary flex items-center justify-center text-white font-serif font-bold text-sm">
+              Iw
             </div>
           </div>
 

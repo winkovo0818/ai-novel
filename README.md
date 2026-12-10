@@ -1,6 +1,6 @@
 <div align="center">
 
-# 墨境 · AI Novel Studio
+# Inkweft
 
 **面向长篇小说写作的 AI 辅助工作台。**
 

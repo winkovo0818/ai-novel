@@ -42,8 +42,8 @@ export default function LoginPage() {
       <div className="w-full max-w-md animate-fade-in relative z-10">
         <div className="bg-white border border-border-subtle p-8 md:p-12 rounded-[32px] shadow-premium">
           <div className="flex flex-col items-center mb-10">
-            <div className="h-12 w-12 rounded-2xl bg-text-primary flex items-center justify-center text-white font-bold text-xl shadow-premium mb-6">
-              A
+            <div className="h-12 w-12 rounded-2xl bg-text-primary flex items-center justify-center text-white font-serif font-bold text-lg shadow-premium mb-6">
+              Iw
             </div>
             <h1 className="text-2xl font-bold text-text-primary tracking-tight uppercase">身份认证协议</h1>
             <p className="mt-2 text-[11px] font-bold text-text-dim uppercase tracking-[0.2em]">Identity Authentication</p>
@@ -112,7 +112,7 @@ export default function LoginPage() {
         </div>
 
         <div className="mt-8 text-center">
-           <p className="text-[10px] font-bold text-text-dim uppercase tracking-[0.3em] opacity-40">AI Novel Studio Core · Ver 1.0.4</p>
+           <p className="text-[10px] font-bold text-text-dim uppercase tracking-[0.3em] opacity-40">Inkweft Core · Ver 1.0.4</p>
         </div>
       </div>
     </main>

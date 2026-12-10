@@ -131,11 +131,11 @@ export function Sidebar({ defaultCollapsed = false }: { defaultCollapsed?: boole
 
       <div className="h-24 flex-shrink-0 flex items-center px-6">
         <div className={`flex items-center transition-[justify-content,gap] duration-300 ${isCollapsed ? "w-full justify-center" : "gap-3.5"}`}>
-          <div className="h-9 w-9 rounded-xl bg-text-primary flex items-center justify-center text-white font-bold text-lg shadow-premium shrink-0">A</div>
+          <div className="h-9 w-9 rounded-xl bg-text-primary flex items-center justify-center text-white font-serif font-bold text-base shadow-premium shrink-0">Iw</div>
           {!isCollapsed && (
             <div className="flex flex-col animate-fade-in whitespace-nowrap overflow-hidden">
-              <span className="text-[14px] font-bold tracking-tight text-text-primary leading-none">AI Novel</span>
-              <span className="text-[10px] font-medium text-text-dim tracking-wider mt-1 uppercase">Studio Core</span>
+              <span className="text-[14px] font-bold tracking-tight text-text-primary leading-none">Inkweft</span>
+              <span className="text-[10px] font-medium text-text-dim tracking-wider mt-1 uppercase">Novel Workbench</span>
             </div>
           )}
         </div>

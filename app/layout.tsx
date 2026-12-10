@@ -6,9 +6,9 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "AI Novel",
-  description: "AI 协同写小说平台 — 专业创作工作台",
-  applicationName: "AI Novel",
+  title: "Inkweft",
+  description: "Inkweft — 面向长篇小说写作的 AI 辅助工作台",
+  applicationName: "Inkweft",
   icons: {
     icon: "/favicon.ico",
   },
