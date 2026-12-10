@@ -18,6 +18,8 @@
 
 ## 最近更新
 
+- **2026-12-10** · 完成 L1 自主 Loop + L2 一句话写书/创作手账 + L3 成书验收台全链路落地（含一键按抽检意见精修、标为已验收、结构重组授权、字数上下限硬控、合并内外层自愈与计数修正），以及暖纸典藏 UI 体系与 `/novels/[id]` 持久化零抖动壳层重构；Vitest 163 files / 1444 tests、typecheck、lint 与 build 全绿。
+
 - **2026-12-03** · 新增审稿快照与离线校准，覆盖同章多稿、缺失快照、调用失败和阈值边界。计分须绑定具体的快照 ID，快照数据库报错日志只记录操作名。[校准说明](evals/judge-calibration.md)
 
 - **2026-10-03（第四轮验证：judge v2 识别结构循环，enforce 维持 shadow）** — 双门 v2 首跑 30/30（6.33 元，停链 2 次：critic 真阳性 + 服务商长输出超时冷却恢复）。**核心成果**：judge 账本轨迹完全符合人工裁决签名——开篇循环压低（4–4.7）、兑现期回升（7.3–7.7）、结尾延宕暴跌（3–3.3）并直接引用账本（「十二条线索悬置」）；同期启发式 71–88 结构性失明。离线复判 7 标签仅 3/7 但账本取自最终状态存在系统性偏差（当时悬置后回收的伏笔已消失）——历史账本快照待补。**enforce 决策：维持 shadow**，取证路径为账本快照 + 模拟拦截连续两轮吻合后转正。详见 `docs/evals/serial-valid4-2026-10.md`。
@@ -136,7 +138,7 @@
 |---|---|---|
 | `npm run typecheck` | ✅ 通过（无输出） | TypeScript strict |
 | `npm run lint` | ✅ 0 errors，6 条已有 warning | eslint + next/core-web-vitals |
-| `npm run test` | ✅ **153 files / 1393 tests** 通过 | 新增并发、取消、审校、恢复及 CLI 回归覆盖 |
+| `npm run test` | ✅ **163 files / 1444 tests** 通过 | 新增并发、取消、审校、恢复、L1–L3 自主 Loop 与自愈优化回归覆盖 |
 | `npm run build` | ✅ 通过 | |
 | Playwright E2E | ✅ 13 条全绿，约 1.1m（12 条产品用例 + 登录 setup） | 独立测试 DB、真实登录，每例独立账号；LLM_MOCK=1 |
 | `npm run smoke:onboarding` | ✅ 通过 | 2026-05-15 本地生产服务 + `LLM_MOCK=1` |
@@ -144,7 +146,7 @@
 | Coverage（v8） | ✅ lines/statements 68 · functions 93 · branches 83 阈值入 CI；当前 lines/statements 86.54 / functions 95.29 / branches 85.78 | summaries / handlers / chapterStatus 100% |
 | Prisma migrations | 36 条 | 含 `20261210000000_optimize_memory_and_retrieval_indexes`，部署前执行 `prisma migrate deploy` |
 
-**规模**：153 个 .test.ts，63 个 API route，28 个 page.tsx，36 条 Prisma migration，30 个 Prisma model。
+**规模**：163 个 .test.ts，66 个 API route，31 个 page.tsx，36 条 Prisma migration，30 个 Prisma model。
 
 ---
 

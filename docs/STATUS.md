@@ -1,6 +1,6 @@
 # AI Novel — 项目状态
 
-> 最近更新：2026-12-03 · 自动连载按次保存审稿快照，可用人工标签离线比较阈值。
+> 最近更新：2026-12-10 · 完成 L1–L3 一句话全自动写书 Loop、创作手账验收与自愈优化，以及暖纸典藏 UI 体系与持久化零抖动作品壳层。
 > 本文件是 PROGRESS / AUDIT / TASKS 三份历史状态文档的合并版本，是当前**唯一**的项目状态来源。
 > 战略路线见 `docs/ROADMAP_2_4_8_WEEKS.md`，战术任务单见 `docs/IMPLEMENTATION_TASKS.md`，阶段 3 之后的 phase 决策见 `docs/phases/`，每次任务后的体检报告见 `docs/HEALTH.md`，真实产品标准的审阅见 `docs/PROJECT_REVIEW_REPORT.md`。
 
@@ -54,11 +54,11 @@ worker 启动及定期扫描会修复缺失的任务链；重试耗尽标记失�
 |-----------------------------|-------------------------------------------------------------------------------------------------------------|
 | `npm run typecheck`         | ✅ 通过                                                                                                        |
 | `npm run lint` (`eslint .`) | ✅ 0 errors，6 条已有 warning |
-| `npm run test` (Vitest)     | ✅ 通过，**153 files / 1393 tests**（`scripts/docs-check.ts` 在 verify 链路防数字漂移） |
+| `npm run test` (Vitest)     | ✅ 通过，**163 files / 1444 tests**（`scripts/docs-check.ts` 在 verify 链路防数字漂移） |
 | `npm run build`             | ✅ 通过                                                            |
 | `tests/e2e/` (Playwright) | ✅ 13 条通过（12 条产品用例 + 真实登录 setup），含持续连载配置/规划暂停/预算调整/恢复/取消及卷进度展示，生产构建、每例独立账号 |
 | coverage（v8）                | ✅ 已生成报告 + **CI 门禁**（thresholds: lines/statements 68 · functions 93 · branches 83，当前 lines 86.54 / functions 95.29 / branches 85.78）                                                                                  |
-| 代码规模                     | 63 个 API route · 28 个 page.tsx · 36 条 Prisma migration · 30 个 Prisma model                                                                  |
+| 代码规模                     | 66 个 API route · 31 个 page.tsx · 36 条 Prisma migration · 30 个 Prisma model                                                                  |
 
 `.github/workflows/ci.yml` 现有两个 job：`verify`（lint/typecheck/test/build）+ `e2e`（pgvector postgres + LLM_MOCK + playwright + 失败上传 trace）。
 
