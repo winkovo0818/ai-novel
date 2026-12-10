@@ -1,16 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const novelFindUnique = vi.fn(), checkpointFindUnique = vi.fn();
-const bibleUpdate = vi.fn(), memorySync = vi.fn();
+const bibleUpdate = vi.fn(), memorySync = vi.fn(), memoryLoad = vi.fn(), arcRead = vi.fn();
+const chapterUpdate = vi.fn(), runLock = vi.fn(), runUpdate = vi.fn(), runLatest = vi.fn(), jobCreate = vi.fn();
+const getRun = vi.fn(), markNeedsReview = vi.fn();
 const chat = vi.fn();
 vi.mock("@/lib/db", () => ({ prisma: {
   novel: { findUnique: novelFindUnique },
   storyMemoryCheckpoint: { findUnique: checkpointFindUnique },
   $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({
     bibleDraft: { update: bibleUpdate },
+    chapterDraft: { update: chapterUpdate },
+    novelGenerationRun: { updateMany: runLock, findUniqueOrThrow: runLatest, update: runUpdate },
+    backgroundJob: { create: jobCreate },
   }),
 } }));
-vi.mock("@/lib/agent/storyMemory", () => ({ syncStoryMemory: memorySync }));
+vi.mock("@/lib/agent/storyMemory", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/agent/storyMemory")>(),
+  syncStoryMemory: memorySync,
+  loadStoryMemory: memoryLoad,
+}));
+vi.mock("@/lib/agent/generationRun", () => ({ getRun, markNeedsReview }));
+vi.mock("@/lib/agent/volumePlanStore", () => ({ readVolumeArc: arcRead }));
 vi.mock("@/lib/llm/client", () => ({ chatCompletionWithRetry: chat }));
 vi.mock("@/lib/llm/callContext", () => ({ withLlmCallContext: (_c: unknown, fn: () => Promise<unknown>) => fn() }));
 vi.mock("@/lib/agent/generationExecution", () => ({ generationCallContext: vi.fn(() => ({})) }));
@@ -77,5 +88,79 @@ describe("backfill_state (F1)", () => {
     chat.mockResolvedValue({ content: JSON.stringify({ character_updates: [{ name: "不存在的人", changes: { current_location: "哪里" }, confidence: "high" }], timeline_events: [], plot_thread_updates: [], new_entities: [] }) });
     await expect(invoke()).rejects.toThrow("校验失败");
     expect(bibleUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("backfill_state single-chapter recovery (P1-5)", () => {
+  const recoveryRun = (extra = {}) => ({
+    id: "run-1",
+    novel_id: "novel-1",
+    user_id: "user-1",
+    status: "running",
+    current_chapter: 4,
+    total_chapters: 10,
+    checkpoint_mode: "on_fail",
+    cost_cap_cny: 10,
+    cost_cny_spent: 1,
+    daily_cost_cny_spent: 0,
+    cost_day: null,
+    config: { continuous: false, planning_window: 10, max_state_changes: 30, judge_mode: "off" },
+    ...extra,
+  });
+
+  beforeEach(() => {
+    getRun.mockResolvedValue(recoveryRun());
+    arcRead.mockResolvedValue(undefined);
+    memoryLoad.mockResolvedValue({ state: {}, stale_records: 0, historical_available: true });
+    runLock.mockResolvedValue({ count: 1 });
+    runLatest.mockResolvedValue(recoveryRun());
+    chapterUpdate.mockResolvedValue({ id: "ch-5", version: 2, status: "done" });
+    novelFindUnique.mockResolvedValue({
+      id: "novel-1",
+      deleted_at: null,
+      user_id: "user-1",
+      bible: { content: validBible, updated_at: new Date(0) },
+      chapters: [{ id: "ch-5", chapter_index: 5, title: "第5章", content: "沈言在火房查明真相。", status: "draft", version: 1 }],
+    });
+  });
+
+  it("promotes preserved draft to done, syncs memory, and enqueues next chapter", async () => {
+    chat.mockResolvedValueOnce({ content: diff(5) });
+    const { handleBackfillState } = await import("./backfillStateHandler");
+
+    await handleBackfillState({ novel_id: "novel-1", run_id: "run-1", chapter_index: 5, max_state_changes: 40 });
+
+    expect(chapterUpdate).toHaveBeenCalledWith({
+      where: { id: "ch-5", version: 1, status: "draft" },
+      data: { status: "done", version: { increment: 1 } },
+    });
+    expect(memorySync).toHaveBeenCalledWith(
+      expect.anything(),
+      "novel-1",
+      expect.anything(),
+      expect.any(Date),
+      expect.objectContaining({ kind: "generated_chapter", chapterIndex: 5, chapterId: "ch-5", chapterVersion: 2 }),
+    );
+    expect(runUpdate).toHaveBeenCalledWith({
+      where: { id: "run-1" },
+      data: expect.objectContaining({ status: "running", current_chapter: 5 }),
+    });
+    expect(jobCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        type: "generate_chapter",
+        novel_id: "novel-1",
+        payload: { novel_id: "novel-1", chapter_index: 6, run_id: "run-1" },
+      }),
+    });
+  });
+
+  it("returns run to state_diff_review if retried state-diff still fails validation", async () => {
+    chat.mockResolvedValue({ content: JSON.stringify({ character_updates: [{ name: "幻觉角色", changes: {}, confidence: "high" }], timeline_events: [], plot_thread_updates: [], new_entities: [] }) });
+    const { handleBackfillState } = await import("./backfillStateHandler");
+
+    await handleBackfillState({ novel_id: "novel-1", run_id: "run-1", chapter_index: 5 });
+
+    expect(markNeedsReview).toHaveBeenCalledWith("run-1", expect.stringContaining("状态同步失败"), "state_diff_review");
+    expect(chapterUpdate).not.toHaveBeenCalled();
   });
 });

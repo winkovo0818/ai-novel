@@ -127,6 +127,7 @@ describe("buildChapterStatus — M3.1 dirty bits", () => {
         type: "summarize_chapter",
         payload: { chapter_id: "c-1" },
         status: "running",
+        priority: 10,
         attempts: 0,
         last_error: null,
         created_at: new Date(),

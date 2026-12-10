@@ -25,4 +25,19 @@ describe("explicit continuous budgets", () => {
     const config = StartRequestSchema.parse({continuous: true, unlimited_budget: true, stop_after_chapter: 100, daily_cost_cap_cny: 5});
     expect(config.stop_after_chapter).toBe(100); expect(config.cost_cap_cny).toBeUndefined();
   });
+  it("validates optional per-agent model overrides", () => {
+    const parsed = generationPolicy({
+      model: "deepseek-chat",
+      agent_models: { writer: "claude-sonnet", summarizer: "deepseek-fast" },
+    });
+    expect(parsed.agent_models).toEqual({ writer: "claude-sonnet", summarizer: "deepseek-fast" });
+    expect(() => generationPolicy({ agent_models: { unknown_role: "x" } })).toThrow();
+  });
+  it("validates judge_macro_threshold and judge_max_revisions bounds", () => {
+    const parsed = generationPolicy({ judge_mode: "enforce", judge_macro_threshold: 6.5, judge_max_revisions: 2 });
+    expect(parsed.judge_macro_threshold).toBe(6.5);
+    expect(parsed.judge_max_revisions).toBe(2);
+    expect(() => generationPolicy({ judge_macro_threshold: 10.5 })).toThrow();
+    expect(() => generationPolicy({ judge_max_revisions: 3 })).toThrow();
+  });
 });

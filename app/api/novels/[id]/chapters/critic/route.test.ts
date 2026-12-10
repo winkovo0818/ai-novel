@@ -221,4 +221,42 @@ describe("POST /api/novels/[id]/chapters/critic", () => {
     expect(response.status).toBe(400);
     expect(json.error.code).toBe("EMPTY_CONTENT");
   });
+
+  it("queries only bounded preceding chapters", async () => {
+    const { POST } = await import("./route");
+    findUnique.mockResolvedValue({
+      id: "novel-1",
+      user_id: "user-1",
+      profile,
+      bible: { id: "bible-1", content: validBible },
+      chapters: [],
+    });
+    chatCompletionWithRetry.mockResolvedValue({
+      content: JSON.stringify({ consistent: true, issues: [] }),
+      tokenIn: 10,
+      tokenOut: 10,
+      costCny: 0,
+      tookMs: 5,
+      model: "deepseek-chat",
+    });
+
+    await POST(
+      new Request("http://localhost/api/novels/novel-1/chapters/critic", {
+        method: "POST",
+        body: JSON.stringify({ chapter_index: 5, content: "第5章正文。" }),
+      }),
+      { params: Promise.resolve({ id: "novel-1" }) },
+    );
+
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          chapters: expect.objectContaining({
+            where: { chapter_index: { lt: 5 }, content: { not: "" } },
+            take: 20,
+          }),
+        }),
+      }),
+    );
+  });
 });

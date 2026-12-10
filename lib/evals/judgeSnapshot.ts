@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { JobDeferredError } from "@/lib/jobs/deferred";
 import { chatCompletionWithRetry } from "@/lib/llm/client";
 import { buildJudgePrompt, JUDGE_PROMPT_VERSION, type JudgePromptInput } from "@/lib/llm/prompts/judge";
+import { DEFAULT_JUDGE_MACRO_THRESHOLD } from "@/lib/agent/generationPolicy";
 import { logWarn } from "@/lib/observability/logger";
 import { judgeComparablePercent, judgeMacroAverage, parseJudgeVerdict } from "./llmJudge";
 
@@ -15,12 +16,14 @@ type JudgeAttempt = JudgePromptInput & {
   qualityFloor: number;
   heuristicPct: number;
   gatePass: boolean;
+  macroThreshold?: number;
 };
 
 const settings = { temperature: 0, responseFormat: "json_object", timeoutMs: 120_000 } as const;
 
 /** Capture the exact prompt before the request, even if the worker dies mid-call. */
 export async function scoreJudgeAttempt(input: JudgeAttempt) {
+  const macroThreshold = input.macroThreshold ?? DEFAULT_JUDGE_MACRO_THRESHOLD;
   const messages = buildJudgePrompt(input);
   const context = { novel_id: input.novelId, run_id: input.runId, chapter_index: input.chapterIndex };
   let snapshotId: string | undefined;
@@ -28,7 +31,7 @@ export async function scoreJudgeAttempt(input: JudgeAttempt) {
     const snapshot = await prisma.judgeSnapshot.create({
       data: {
         ...context, mode: input.mode, prompt_version: JUDGE_PROMPT_VERSION, requested_model: input.model,
-        request_settings: settings, messages: messages.map(({ role, content }) => ({ role, content })),
+        request_settings: { ...settings, macro_threshold: macroThreshold }, messages: messages.map(({ role, content }) => ({ role, content })),
         window_chapters: input.window.map(chapter => chapter.chapterIndex),
         open_expectations: (input.openExpectations ?? []).map(entry => ({ ...entry })),
         quality_floor: input.qualityFloor, heuristic_pct: input.heuristicPct, gate_pass: input.gatePass,
@@ -55,11 +58,11 @@ export async function scoreJudgeAttempt(input: JudgeAttempt) {
     }
     const macro = judgeMacroAverage(verdict);
     const comparable = judgeComparablePercent(verdict);
-    const wouldBlock = macro === null ? null : macro < 5;
+    const wouldBlock = macro === null ? null : macro < macroThreshold;
     Object.assign(outcome, {
       status: "ok", verdict: { ...verdict }, macro_score: macro, comparable_pct: comparable, would_block: wouldBlock,
     } satisfies Prisma.JudgeSnapshotUpdateInput);
-    return { verdict, macro, comparable, wouldBlock };
+    return { verdict, macro, comparable, wouldBlock, macroThreshold };
   } catch (error) {
     if (error instanceof JobDeferredError) {
       outcome.status = "deferred";

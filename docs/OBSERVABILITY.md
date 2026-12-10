@@ -180,3 +180,15 @@ Prometheus/Grafana.
 Retention is handled by `GET /api/cron/moderation-audits/cleanup`, protected by
 `CRON_SECRET` bearer auth and scheduled in `vercel.json` at `20 3 * * *`.
 Default retention is 90 days; override with `MODERATION_AUDIT_RETENTION_MS`.
+
+## Generation Alert Webhook
+
+`reconcileGenerationAlerts()` dispatches outbound notifications after the database transaction commits whenever a new `review`, `failed`, `budget`, or `stalled` alert is created or re-opened. Repeated sweeps for an unchanged/acknowledged alert do not re-fire the webhook, and delivery failures are logged (`alerts.webhook_failed` / `alerts.webhook_error`) without failing alert reconciliation.
+
+Environment variables:
+
+- `ALERT_WEBHOOK_URL` — HTTP/HTTPS destination URL (unset disables webhook delivery).
+- `ALERT_WEBHOOK_FORMAT` — `json` (default, structured event payload), `feishu` (`msg_type: "text"`), or `slack` (`{ text }`).
+- `ALERT_WEBHOOK_SECRET` — optional HMAC-SHA256 signing secret sent via `X-Alert-Signature: sha256=<hex>` over the raw JSON request body.
+- `ALERT_WEBHOOK_KINDS` — optional comma-separated allowlist (`review,failed,budget,stalled`).
+- `ALERT_WEBHOOK_TIMEOUT_MS` — request timeout in milliseconds (clamped to `1000..15000`, default `5000`).

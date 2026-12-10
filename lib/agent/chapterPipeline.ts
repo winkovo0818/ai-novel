@@ -7,7 +7,7 @@ import { chatCompletionWithRetry } from "@/lib/llm/client";
 import { parseFirstJsonObject, stripCodeFence } from "@/lib/llm/extractJson";
 import { getGenerationPolicy } from "@/lib/llm/generationPolicy";
 import { buildChapterPrompt } from "@/lib/llm/prompts/chapter";
-import { buildChapterRevisionPrompt } from "@/lib/llm/prompts/chapterRevision";
+import { buildChapterRevisionPrompt, type MacroRevisionFeedback } from "@/lib/llm/prompts/chapterRevision";
 import { buildCriticPrompt, type CriticResult } from "@/lib/llm/prompts/critic";
 import { findOverusedPhrases } from "@/lib/agent/phraseRepetition";
 import { cleanupWriterOutputWithReport, aiSignatureHitTotal, type CleanupHit } from "@/lib/llm/writerOutputCleanup";
@@ -34,6 +34,8 @@ export interface RunChapterPipelineInput {
   userId?: string;
   signal?: AbortSignal;
   model?: string;
+  /** Optional model override specifically for Critic passes (falls back to `model`). */
+  criticModel?: string;
   completion?: typeof chatCompletionWithRetry;
   bible: BibleDraft;
   profile: NovelProfile;
@@ -108,6 +110,66 @@ function hasBlockingIssue(issues: CriticIssue[]): boolean {
   return issues.some((issue) => issue.severity === "major" || issue.severity === "critical");
 }
 
+interface CriticPassContext {
+  complete: typeof chatCompletionWithRetry;
+  attribution: { userId?: string; signal?: AbortSignal; model?: string };
+  novelId: string;
+  chapterIndex: number;
+  context: Awaited<ReturnType<typeof assembleChapterContext>>["context"];
+  isMystery: boolean;
+  accrue: (r: { costCny: number; tokenIn: number; tokenOut: number; model: string }) => void;
+}
+
+async function runFailClosedCritic(
+  pass: CriticPassContext,
+  chapterContent: string,
+  round: number,
+): Promise<{ unparseable: boolean; consistent: boolean; issues: CriticIssue[] }> {
+  const invoke = async () => {
+    const resp = await pass.complete({
+      ...pass.attribution,
+      route: `${ROUTE_BASE}/critic`,
+      agent: "critic",
+      novelId: pass.novelId,
+      messages: buildCriticPrompt({
+        context: pass.context,
+        chapterContent,
+        chapterIndex: pass.chapterIndex,
+        isRevision: round > 0,
+        isMystery: pass.isMystery,
+      }),
+      responseFormat: "json_object",
+      temperature: 0,
+      timeoutMs: CRITIC_TIMEOUT_MS,
+    });
+    pass.accrue(resp);
+    return parseCriticResult(resp.content);
+  };
+
+  let critic = await invoke();
+  if (critic === null) {
+    logWarn("chapter_pipeline.critic_unparseable_retry", {
+      novel_id: pass.novelId,
+      chapter_index: pass.chapterIndex,
+      round,
+    });
+    critic = await invoke();
+  }
+  if (critic === null) {
+    logWarn("chapter_pipeline.critic_unparseable_final", {
+      novel_id: pass.novelId,
+      chapter_index: pass.chapterIndex,
+      round,
+    });
+    return { unparseable: true, consistent: false, issues: [buildCriticUnparseableIssue(pass.chapterIndex)] };
+  }
+
+  const issues = !critic.consistent && critic.issues.length === 0
+    ? [buildCriticUnparseableIssue(pass.chapterIndex)]
+    : critic.issues;
+  return { unparseable: false, consistent: critic.consistent, issues };
+}
+
 /**
  * Headless single-chapter pipeline: assemble context → writer draft → cleanup →
  * critic → revise (≤ revisionRounds) → cleanup. Pure of DB/SSE so the auto-pilot
@@ -119,6 +181,7 @@ export async function runChapterPipeline(input: RunChapterPipelineInput): Promis
   if (!Number.isInteger(rounds) || rounds < 0 || rounds > 4) throw new Error("revisionRounds must be an integer from 0 to 4");
   const complete = input.completion ?? chatCompletionWithRetry;
   const attribution = { userId: input.userId, signal: input.signal, model: input.model };
+  const criticAttribution = { userId: input.userId, signal: input.signal, model: input.criticModel ?? input.model };
   input.signal?.throwIfAborted();
   const { context } = await assembleChapterContext({
     novelId: input.novelId,
@@ -177,53 +240,23 @@ export async function runChapterPipeline(input: RunChapterPipelineInput): Promis
   let revisedRounds = 0;
 
   // 2. Critic → revise loop. Stop as soon as no major/critical issues remain.
+  const criticPass: CriticPassContext = {
+    complete,
+    attribution: criticAttribution,
+    novelId: input.novelId,
+    chapterIndex: input.chapterIndex,
+    context,
+    isMystery: policy.isMystery,
+    accrue,
+  };
   for (let round = 0; round <= rounds; round += 1) {
-    const runCritic = async () => {
-      const resp = await complete({
-    ...attribution,
-        route: `${ROUTE_BASE}/critic`,
-        agent: "critic",
-        novelId: input.novelId,
-        messages: buildCriticPrompt({
-          context,
-          chapterContent: text,
-          chapterIndex: input.chapterIndex,
-          isRevision: round > 0,
-          isMystery: policy.isMystery,
-        }),
-        responseFormat: "json_object",
-        temperature: 0,
-        timeoutMs: CRITIC_TIMEOUT_MS,
-      });
-      accrue(resp);
-      return parseCriticResult(resp.content);
-    };
-
     // Fail-closed: unparseable critic output gets ONE immediate retry; if it
     // still can't be parsed we record a synthetic critical issue and stop —
     // revising is pointless without a concrete issue to fix, but the chapter
     // must NOT silently pass as "reviewed clean".
-    let critic = await runCritic();
-    if (critic === null) {
-      logWarn("chapter_pipeline.critic_unparseable_retry", {
-        novel_id: input.novelId,
-        chapter_index: input.chapterIndex,
-        round,
-      });
-      critic = await runCritic();
-    }
-    if (critic === null) {
-      logWarn("chapter_pipeline.critic_unparseable_final", {
-        novel_id: input.novelId,
-        chapter_index: input.chapterIndex,
-        round,
-      });
-      criticIssues = [buildCriticUnparseableIssue(input.chapterIndex)];
-      break;
-    }
-
-    criticIssues = !critic.consistent && critic.issues.length === 0
-      ? [buildCriticUnparseableIssue(input.chapterIndex)] : critic.issues;
+    const critic = await runFailClosedCritic(criticPass, text, round);
+    criticIssues = critic.issues;
+    if (critic.unparseable) break;
     if (!hasBlockingIssue(critic.issues) && critic.consistent) {
       passedClean = true;
       break;
@@ -263,7 +296,7 @@ export async function runChapterPipeline(input: RunChapterPipelineInput): Promis
       });
       text = bestText;
       const finalCritic = await complete({
-        ...attribution, route: `${ROUTE_BASE}/critic`, agent: "critic", novelId: input.novelId,
+        ...criticAttribution, route: `${ROUTE_BASE}/critic`, agent: "critic", novelId: input.novelId,
         messages: buildCriticPrompt({ context, chapterContent: text, chapterIndex: input.chapterIndex, isRevision: true, isMystery: policy.isMystery }),
         responseFormat: "json_object", temperature: 0, timeoutMs: CRITIC_TIMEOUT_MS,
       });
@@ -281,6 +314,87 @@ export async function runChapterPipeline(input: RunChapterPipelineInput): Promis
     criticIssues,
     revisedRounds,
     rawCleanupHits,
+    cost: { cny: cost.cny, tokenIn: cost.tokenIn, tokenOut: cost.tokenOut },
+    model: cost.model,
+  };
+}
+
+export interface ReviseChapterForMacroInput extends RunChapterPipelineInput {
+  title: string;
+  content: string;
+  macroFeedback: MacroRevisionFeedback;
+}
+
+/**
+ * Targeted structural revision triggered when LLM Judge enforce mode blocks a chapter
+ * for pacing stagnation / unresolved clue loops. Runs one writer revision pass
+ * followed by a fail-closed Critic check.
+ */
+export async function reviseChapterForMacroFeedback(
+  input: ReviseChapterForMacroInput,
+): Promise<ChapterPipelineResult> {
+  const complete = input.completion ?? chatCompletionWithRetry;
+  input.signal?.throwIfAborted();
+  const { context } = await assembleChapterContext({
+    novelId: input.novelId,
+    bible: input.bible,
+    chapters: input.chapters,
+    chapterIndex: input.chapterIndex,
+    novelSummary: input.novelSummary,
+    volumeSummaries: input.volumeSummaries,
+    volumeArc: input.volumeArc,
+    skipRetrieval: input.skipRetrieval,
+  });
+
+  const policy = getGenerationPolicy(input.profile);
+  const cost: CostAccumulator = { cny: 0, tokenIn: 0, tokenOut: 0, model: "unknown" };
+  const accrue = (r: { costCny: number; tokenIn: number; tokenOut: number; model: string }) => {
+    cost.cny += r.costCny;
+    cost.tokenIn += r.tokenIn;
+    cost.tokenOut += r.tokenOut;
+    cost.model = r.model;
+  };
+
+  const revised = await complete({
+    userId: input.userId,
+    signal: input.signal,
+    model: input.model,
+    route: `${ROUTE_BASE}/macro-revise`,
+    agent: "writer",
+    novelId: input.novelId,
+    messages: buildChapterRevisionPrompt({
+      context,
+      chapterContent: input.content,
+      issues: [],
+      macroFeedback: input.macroFeedback,
+    }),
+    temperature: 0.55,
+    timeoutMs: REVISE_TIMEOUT_MS,
+  });
+  accrue(revised);
+
+  const cleanup = cleanupWriterOutputWithReport(stripCodeFence(revised.content));
+  const critic = await runFailClosedCritic(
+    {
+      complete,
+      attribution: { userId: input.userId, signal: input.signal, model: input.criticModel ?? input.model },
+      novelId: input.novelId,
+      chapterIndex: input.chapterIndex,
+      context,
+      isMystery: policy.isMystery,
+      accrue,
+    },
+    cleanup.text,
+    1,
+  );
+
+  return {
+    chapterIndex: input.chapterIndex,
+    title: input.title,
+    content: cleanup.text,
+    criticIssues: critic.issues,
+    revisedRounds: 1,
+    rawCleanupHits: cleanup.hits,
     cost: { cny: cost.cny, tokenIn: cost.tokenIn, tokenOut: cost.tokenOut },
     model: cost.model,
   };

@@ -1,6 +1,7 @@
 import type { ChatMessage } from "@/lib/llm/client";
 import { getAllChapters, type BibleDraft, type NovelProfile, type StoryStateV1 } from "@/lib/validation/schemas";
 import { PROMPT_SAFETY_PREAMBLE, wrap, wrapOr } from "@/lib/llm/promptSafety";
+import type { OpenExpectation, RecentJudgeFeedback } from "@/lib/agent/openExpectations";
 
 import { formatVolumeArc, type VolumeArc } from "@/lib/agent/volumePlan";
 
@@ -17,6 +18,8 @@ export interface OutlinePlanPromptInput {
   volumePlans?: VolumeArc[];
   recentProgress?: Array<{chapter_index: number; title: string; excerpt: string}>;
   finalChapter?: number;
+  openExpectations?: ReadonlyArray<OpenExpectation>;
+  recentJudgeFeedback?: ReadonlyArray<RecentJudgeFeedback>;
 }
 
 /**
@@ -50,6 +53,25 @@ export function buildOutlinePlanPrompt(input: OutlinePlanPromptInput): ChatMessa
         .map((c) => `- 第 ${c.index} 章《${wrap(c.title, "chapter_title")}》：${wrap(c.summary, "outline_summary")}`)
         .join("\n")
     : "（暂无已规划章节）";
+
+  const openExpectations = input.openExpectations ?? [];
+  const judgeFeedback = input.recentJudgeFeedback ?? [];
+  const reviewFeedbackLines: string[] = [];
+  if (openExpectations.length > 0) {
+    reviewFeedbackLines.push("长期悬置伏笔/线索（请在接下来的前 3 章内优先安排实质推进或兑现，勿无限拖延）：");
+    for (const exp of openExpectations) {
+      reviewFeedbackLines.push(`- [${exp.kind}]「${wrap(exp.title, "plot_thread")}」（已悬置 ${exp.ageChapters} 章，${exp.status}）`);
+    }
+  }
+  if (judgeFeedback.length > 0) {
+    reviewFeedbackLines.push("近期审稿结构警告（本批大纲必须主动打破下列延宕模式）：");
+    for (const fb of judgeFeedback) {
+      reviewFeedbackLines.push(`- 第 ${fb.chapterIndex} 章（宏观分 ${fb.macroScore}/10）：${wrap(fb.summary, "critic_issue")}`);
+    }
+  }
+  const reviewFeedbackSection = reviewFeedbackLines.length > 0
+    ? `\n\n## 审稿反馈与长期悬置压力（请优先安排兑现与推进）\n${reviewFeedbackLines.join("\n")}`
+    : "";
 
   return [
     {
@@ -106,7 +128,7 @@ ${wrap(JSON.stringify({
 ${wrap(JSON.stringify(input.recentProgress ?? []), "chapter_content")}
 
 ## 本卷目标与线索期限
-${input.volumePlans?.map(formatVolumeArc).join("\n\n") ?? "（暂无独立卷规划）"}
+${input.volumePlans?.map(formatVolumeArc).join("\n\n") ?? "（暂无独立卷规划）"}${reviewFeedbackSection}
 
 ## 本次任务
 请补全第 ${fromIndex} 到第 ${toIndex} 章（共 ${count} 章）的标题与梗概，输出 JSON。`,

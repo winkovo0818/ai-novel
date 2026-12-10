@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-01T17:21:03.461Z",
+  "generatedAt": "2026-12-09T17:59:58.565Z",
   "fixtureIds": [
     "xuanhuan-seed",
     "urban-suspense",
@@ -33,7 +33,7 @@
       "changedChapters": 0,
       "criticIssues": 0,
       "draftReport": {
-        "generatedAt": "2026-10-01T17:21:03.449Z",
+        "generatedAt": "2026-12-09T17:59:58.545Z",
         "fixtureId": "xuanhuan-seed",
         "title": "逆魂纪",
         "chapterCount": 3,
@@ -126,7 +126,9 @@
               "句首重复模式不明显。",
               "[shadow] 词汇丰富度 TTR 0.419（越低越单调；暂不计分，待黄金集校准）。"
             ],
-            "warnings": []
+            "warnings": [
+              "[shadow] 跨章惯用表达 3 条（如「柴饦峰的灯还」出现于 3/3 章）；仅记录不扣分，疲劳判定归 judge 账本。"
+            ]
           },
           {
             "key": "prose_readability",
@@ -189,7 +191,7 @@
         "rawCleanupHits": []
       },
       "revisedReport": {
-        "generatedAt": "2026-10-01T17:21:03.452Z",
+        "generatedAt": "2026-12-09T17:59:58.551Z",
         "fixtureId": "xuanhuan-seed",
         "title": "逆魂纪",
         "chapterCount": 3,
@@ -282,7 +284,9 @@
               "句首重复模式不明显。",
               "[shadow] 词汇丰富度 TTR 0.419（越低越单调；暂不计分，待黄金集校准）。"
             ],
-            "warnings": []
+            "warnings": [
+              "[shadow] 跨章惯用表达 3 条（如「柴饦峰的灯还」出现于 3/3 章）；仅记录不扣分，疲劳判定归 judge 账本。"
+            ]
           },
           {
             "key": "prose_readability",
@@ -356,7 +360,7 @@
       "changedChapters": 0,
       "criticIssues": 0,
       "draftReport": {
-        "generatedAt": "2026-10-01T17:21:03.453Z",
+        "generatedAt": "2026-12-09T17:59:58.553Z",
         "fixtureId": "urban-suspense",
         "title": "旧伤纹",
         "chapterCount": 3,
@@ -449,7 +453,9 @@
               "句首重复模式不明显。",
               "[shadow] 词汇丰富度 TTR 0.397（越低越单调；暂不计分，待黄金集校准）。"
             ],
-            "warnings": []
+            "warnings": [
+              "[shadow] 跨章惯用表达 3 条（如「市局法医中心」出现于 3/3 章）；仅记录不扣分，疲劳判定归 judge 账本。"
+            ]
           },
           {
             "key": "prose_readability",
@@ -512,7 +518,7 @@
         "rawCleanupHits": []
       },
       "revisedReport": {
-        "generatedAt": "2026-10-01T17:21:03.455Z",
+        "generatedAt": "2026-12-09T17:59:58.555Z",
         "fixtureId": "urban-suspense",
         "title": "旧伤纹",
         "chapterCount": 3,
@@ -605,7 +611,9 @@
               "句首重复模式不明显。",
               "[shadow] 词汇丰富度 TTR 0.397（越低越单调；暂不计分，待黄金集校准）。"
             ],
-            "warnings": []
+            "warnings": [
+              "[shadow] 跨章惯用表达 3 条（如「市局法医中心」出现于 3/3 章）；仅记录不扣分，疲劳判定归 judge 账本。"
+            ]
           },
           {
             "key": "prose_readability",
@@ -679,7 +687,7 @@
       "changedChapters": 0,
       "criticIssues": 0,
       "draftReport": {
-        "generatedAt": "2026-10-01T17:21:03.457Z",
+        "generatedAt": "2026-12-09T17:59:58.557Z",
         "fixtureId": "scifi-hard",
         "title": "第七启",
         "chapterCount": 3,
@@ -772,7 +780,9 @@
               "句首重复模式不明显。",
               "[shadow] 词汇丰富度 TTR 0.398（越低越单调；暂不计分，待黄金集校准）。"
             ],
-            "warnings": []
+            "warnings": [
+              "[shadow] 跨章惯用表达 3 条（如「土星外缘采矿」出现于 3/3 章）；仅记录不扣分，疲劳判定归 judge 账本。"
+            ]
           },
           {
             "key": "prose_readability",
@@ -837,7 +847,7 @@
         "rawCleanupHits": []
       },
       "revisedReport": {
-        "generatedAt": "2026-10-01T17:21:03.459Z",
+        "generatedAt": "2026-12-09T17:59:58.559Z",
         "fixtureId": "scifi-hard",
         "title": "第七启",
         "chapterCount": 3,
@@ -930,7 +940,9 @@
               "句首重复模式不明显。",
               "[shadow] 词汇丰富度 TTR 0.398（越低越单调；暂不计分，待黄金集校准）。"
             ],
-            "warnings": []
+            "warnings": [
+              "[shadow] 跨章惯用表达 3 条（如「土星外缘采矿」出现于 3/3 章）；仅记录不扣分，疲劳判定归 judge 账本。"
+            ]
           },
           {
             "key": "prose_readability",
@@ -1006,7 +1018,7 @@
       "changedChapters": 0,
       "criticIssues": 0,
       "draftReport": {
-        "generatedAt": "2026-10-01T17:21:03.460Z",
+        "generatedAt": "2026-12-09T17:59:58.561Z",
         "fixtureId": "history-conservative",
         "title": "副奏录",
         "chapterCount": 3,
@@ -1100,7 +1112,9 @@
               "句首重复模式不明显。",
               "[shadow] 词汇丰富度 TTR 0.392（越低越单调；暂不计分，待黄金集校准）。"
             ],
-            "warnings": []
+            "warnings": [
+              "[shadow] 跨章惯用表达 3 条（如「清河县衙的灯」出现于 3/3 章）；仅记录不扣分，疲劳判定归 judge 账本。"
+            ]
           },
           {
             "key": "prose_readability",
@@ -1163,7 +1177,7 @@
         "rawCleanupHits": []
       },
       "revisedReport": {
-        "generatedAt": "2026-10-01T17:21:03.461Z",
+        "generatedAt": "2026-12-09T17:59:58.565Z",
         "fixtureId": "history-conservative",
         "title": "副奏录",
         "chapterCount": 3,
@@ -1257,7 +1271,9 @@
               "句首重复模式不明显。",
               "[shadow] 词汇丰富度 TTR 0.392（越低越单调；暂不计分，待黄金集校准）。"
             ],
-            "warnings": []
+            "warnings": [
+              "[shadow] 跨章惯用表达 3 条（如「清河县衙的灯」出现于 3/3 章）；仅记录不扣分，疲劳判定归 judge 账本。"
+            ]
           },
           {
             "key": "prose_readability",

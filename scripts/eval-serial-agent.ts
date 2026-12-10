@@ -16,8 +16,12 @@ const options = new Command().option("--execute", "Call real providers")
   .option("--unlimited-budget", "Explicitly disable the cumulative task cap")
   .option("--max-state-changes <count>", "Per-chapter state-diff item cap (5-40, default 30)")
   .option("--floor <pct>", "Run quality floor (default 85; the heuristic ceiling for the house prose style is measured at ~83, and misjudgment-prone stalls often occur at >=80)")
+  .option("--judge-mode <mode>", "Judge mode: shadow | enforce")
+  .option("--judge-threshold <score>", "Enforce-mode macro judge threshold (1-10)")
+  .option("--judge-max-revisions <count>", "Max macro judge revision rounds (0-2)")
+  .option("--judge-async-shadow", "Enqueue shadow judge asynchronously via background job")
   .option("--output <directory>", "Export directory", "artifacts/serial-agent")
-  .parse().opts<{execute?: boolean;resume?: string;chapters: string;model?: string;costCap?: string;unlimitedBudget?: boolean;maxStateChanges?: string;floor?: string;output: string}>();
+  .parse().opts<{execute?: boolean;resume?: string;chapters: string;model?: string;costCap?: string;unlimitedBudget?: boolean;maxStateChanges?: string;floor?: string;judgeMode?: string;judgeThreshold?: string;judgeMaxRevisions?: string;judgeAsyncShadow?: boolean;output: string}>();
 const raw = process.env.SERIAL_DATABASE_URL;
 if (!raw || !["localhost", "127.0.0.1"].includes(new URL(raw).hostname)) {
   throw new Error("SERIAL_DATABASE_URL must name a dedicated local database; production is read only");
@@ -32,7 +36,11 @@ const requested = StartRequestSchema.parse({ continuous: true, planning_window: 
   cost_cap_cny: options.costCap == null ? undefined : Number(options.costCap),
   max_state_changes: options.maxStateChanges == null ? undefined : Number(options.maxStateChanges),
   checkpoint_mode: "on_fail", revision_rounds: 2,
-  quality_floor: options.floor == null ? 85 : Number(options.floor) });
+  quality_floor: options.floor == null ? 85 : Number(options.floor),
+  ...(options.judgeMode ? { judge_mode: options.judgeMode } : {}),
+  ...(options.judgeThreshold != null ? { judge_macro_threshold: Number(options.judgeThreshold) } : {}),
+  ...(options.judgeMaxRevisions != null ? { judge_max_revisions: Number(options.judgeMaxRevisions) } : {}),
+  ...(options.judgeAsyncShadow ? { judge_async_shadow: true } : {}) });
 if (!options.execute) {
   console.log(JSON.stringify({preflight: true, provider_calls: 0, config: requested,
     target_database_host: new URL(raw).hostname, next: "Add --execute to create an independent real evaluation novel"}, null, 2));
@@ -119,8 +127,8 @@ try {
     run = await snapshot();
     if (next == null) break; // Export review/failure/resource waits; never bypass a gate.
     if (["needs_review", "failed", "cancelled", "paused", "completed"].includes(run.status)) {
-      // Drain already queued summaries/indexing without generating another chapter.
-      while (await runNextJob({novelId: run.novel_id, type: ["summarize_chapter", "index_chapter", "refresh_summaries"]}) != null) await snapshot();
+      // Drain already queued summaries/indexing/shadow-judge without generating another chapter.
+      while (await runNextJob({novelId: run.novel_id, type: ["summarize_chapter", "index_chapter", "refresh_summaries", "judge_chapter"]}) != null) await snapshot();
       await snapshot(); break;
     }
   }

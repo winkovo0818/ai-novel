@@ -6,14 +6,37 @@ import type { ChatCompletionOptions, ChatMessage, ChatStreamOptions } from "./cl
 
 export interface AnthropicResponse {
   content?: Array<{ type?: string; text?: string }>;
-  usage?: { input_tokens?: number; output_tokens?: number };
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    cache_read_input_tokens?: number;
+    cache_creation_input_tokens?: number;
+  };
 }
 
 export interface AnthropicStreamChunk {
   type?: string;
   delta?: { type?: string; text?: string };
-  message?: { usage?: { input_tokens?: number; output_tokens?: number } };
-  usage?: { input_tokens?: number; output_tokens?: number };
+  message?: {
+    usage?: {
+      input_tokens?: number;
+      output_tokens?: number;
+      cache_read_input_tokens?: number;
+      cache_creation_input_tokens?: number;
+    };
+  };
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    cache_read_input_tokens?: number;
+    cache_creation_input_tokens?: number;
+  };
+}
+
+/** Opt-in Anthropic ephemeral prompt caching for system prompt prefixes. */
+export function isAnthropicPromptCacheEnabled(): boolean {
+  const raw = process.env.ANTHROPIC_PROMPT_CACHE?.trim().toLowerCase();
+  return raw === "1" || raw === "true";
 }
 
 export interface ResolvedModelConfig {
@@ -69,13 +92,16 @@ export function buildAnthropicBody(
   stream: boolean,
 ) {
   const { system, messages } = splitAnthropicMessages(opts.messages);
+  const systemPayload = system && isAnthropicPromptCacheEnabled()
+    ? [{ type: "text" as const, text: system, cache_control: { type: "ephemeral" as const } }]
+    : system;
   // Anthropic supports top_p but has no frequency_penalty / presence_penalty.
   // Silently drop those — they're OpenAI-compat only — rather than refuse,
   // so callers can use one knob set across both providers.
   return {
     model,
     messages,
-    system,
+    system: systemPayload,
     temperature: opts.temperature ?? 0.7,
     max_tokens: Number(process.env.ANTHROPIC_MAX_TOKENS ?? 4096),
     stream,

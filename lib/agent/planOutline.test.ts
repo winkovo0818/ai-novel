@@ -160,4 +160,19 @@ describe("rolling and multi-volume planning", () => {
     expect(opts.model).toBe("chosen"); expect(prompt).not.toContain("不应注入的首章旧标题");
     expect(prompt).toContain("应注入的最新标题"); expect(prompt).toContain("悬而未决的父母旧案"); expect(prompt).toContain("不是全书结局");
   });
+  it("injects open expectations and recent low Judge feedback into outline prompt", async () => {
+    const { planOutline } = await import("./planOutline");
+    chatCompletionWithRetry.mockResolvedValue(mockResult(chaptersJson([9])));
+    await planOutline({
+      ...seedInput,
+      targetChapters: 9,
+      openExpectations: [{ title: "裂井底的封条", kind: "伏笔", ageChapters: 7, status: "planted" }],
+      recentJudgeFeedback: [{ chapterIndex: 8, macroScore: 3.3, summary: "重复试探未兑现" }],
+    });
+    const prompt = chatCompletionWithRetry.mock.calls[0][0].messages.map((m: { content: string }) => m.content).join("\n");
+    expect(prompt).toContain("审稿反馈与长期悬置压力");
+    expect(prompt).toContain("裂井底的封条");
+    expect(prompt).toContain("已悬置 7 章");
+    expect(prompt).toContain("第 8 章（宏观分 3.3/10）：<critic_issue>重复试探未兑现</critic_issue>");
+  });
 });

@@ -2,6 +2,7 @@ import { chatCompletionWithRetry } from "@/lib/llm/client";
 import { parseFirstJsonObject } from "@/lib/llm/extractJson";
 import { buildOutlinePlanPrompt } from "@/lib/llm/prompts/outlinePlan";
 import { ChapterSchema, getAllChapters, getVolumes, type BibleDraft, type NovelProfile, type StoryStateV1 } from "@/lib/validation/schemas";
+import type { OpenExpectation, RecentJudgeFeedback } from "./openExpectations";
 
 import type { VolumeArc } from "./volumePlan";
 
@@ -21,6 +22,8 @@ export interface PlanOutlineInput {
   recentProgress?: Array<{chapter_index: number; title: string; excerpt: string}>;
   finalChapter?: number;
   model?: string;
+  openExpectations?: ReadonlyArray<OpenExpectation>;
+  recentJudgeFeedback?: ReadonlyArray<RecentJudgeFeedback>;
 }
 
 export interface PlanOutlineResult {
@@ -63,7 +66,8 @@ export async function planOutline(input: PlanOutlineInput): Promise<PlanOutlineR
     model: input.model,
     messages: buildOutlinePlanPrompt({ profile, bible, fromIndex, toIndex,
       continuous: input.continuous, finalChapter: input.finalChapter, storyState: input.storyState,
-      recentOutline: input.recentOutline, volumePlans: input.volumePlans, recentProgress: input.recentProgress }),
+      recentOutline: input.recentOutline, volumePlans: input.volumePlans, recentProgress: input.recentProgress,
+      openExpectations: input.openExpectations, recentJudgeFeedback: input.recentJudgeFeedback }),
     responseFormat: "json_object",
     temperature: 0.7,
     timeoutMs: OUTLINE_PLAN_TIMEOUT_MS,

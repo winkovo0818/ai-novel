@@ -93,6 +93,31 @@ describe("buildChapterRevisionPrompt", () => {
     });
     expect(system.content).not.toContain("针对性修订指引");
   });
+
+  it("injects macro structural guidance, judge evidence, and open expectations when macroFeedback is provided", () => {
+    const [system, user] = buildChapterRevisionPrompt({
+      context,
+      chapterContent: "林燃再次去试探了一圈又收手了。",
+      issues: [],
+      macroFeedback: {
+        macroScore: 3.7,
+        threshold: 5,
+        summary: "再次试探半个答案后收手，局面没有实质改变。",
+        weakDimensions: [
+          { key: "clue_payoff", score: 3, evidence: "只得到半句提示就离开" },
+        ],
+        openExpectations: [
+          { title: "球鞋旧案", kind: "线索", ageChapters: 6, status: "open" },
+        ],
+      },
+    });
+
+    expect(system.content).toContain("修宏观结构循环（LLM Judge 拦截）");
+    expect(user.content).toContain("宏观结构审稿意见（LLM Judge 均分 3.7/10 < 阈值 5）");
+    expect(user.content).toContain("clue_payoff（3/10）");
+    expect(user.content).toContain("只得到半句提示就离开");
+    expect(user.content).toContain("球鞋旧案");
+  });
 });
 
 describe("buildLocalChapterRevisionPrompt", () => {

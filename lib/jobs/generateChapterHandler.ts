@@ -1,26 +1,29 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { runChapterPipeline, type ChapterPipelineResult } from "@/lib/agent/chapterPipeline";
+import { runChapterPipeline, reviseChapterForMacroFeedback, type ChapterPipelineResult } from "@/lib/agent/chapterPipeline";
 import { getRun, markNeedsReview } from "@/lib/agent/generationRun";
-import { generationPolicy, nextPlanningTarget } from "@/lib/agent/generationPolicy";
+import { computeChapterRunTransition, DEFAULT_JUDGE_MACRO_THRESHOLD, generationPolicy } from "@/lib/agent/generationPolicy";
 import { DEFAULT_QUALITY_FLOOR, evaluateChapterGate } from "@/lib/agent/qualityGate";
 import type { QualityChapterInput } from "@/lib/evals/novelQuality";
+import type { JudgeVerdict } from "@/lib/evals/llmJudge";
+import { collectOpenExpectations, type OpenExpectation } from "@/lib/agent/openExpectations";
 import { chatCompletionWithRetry } from "@/lib/llm/client";
 import { withLlmCallContext } from "@/lib/llm/callContext";
 import { parseFirstJsonObject } from "@/lib/llm/extractJson";
 import { buildStateDiffPrompt } from "@/lib/llm/prompts/stateDiff";
 import { moderateContent } from "@/lib/moderation/moderate";
 import { applyStateDiff, validateStateDiff } from "@/lib/validation/stateDiffMerge";
-import { BibleDraftSchema, NovelProfileSchema, StateDiffSchema, getAllChapters, getVolumes, type BibleDraft } from "@/lib/validation/schemas";
-import { loadStoryMemory, mergeRecalledState, syncStoryMemory } from "@/lib/agent/storyMemory";
+import { BibleDraftSchema, NovelProfileSchema, StateDiffSchema, getAllChapters, type BibleDraft } from "@/lib/validation/schemas";
+import { compactBibleCompatibilitySnapshot, loadStoryMemory, mergeRecalledState, syncStoryMemory } from "@/lib/agent/storyMemory";
 import { readVolumeArc } from "@/lib/agent/volumePlanStore";
 import { overduePayoffs } from "@/lib/agent/volumePlan";
 import { generationCallContext } from "@/lib/agent/generationExecution";
-import { generationBudgetPause } from "@/lib/agent/generationBudget";
 import { scoreJudgeAttempt } from "@/lib/evals/judgeSnapshot";
+import { resolveRunAgentModel } from "@/lib/llm/modelRouting";
 import { logInfo } from "@/lib/observability/logger";
 import { JobDeferredError } from "./deferred";
 import type { JobExecution } from "./execution";
+import { getJobTypeConfig } from "./queue";
 
 export interface GenerateChapterPayload {
   novel_id: string;
@@ -91,10 +94,16 @@ export async function handleGenerateChapter(payload: Prisma.JsonValue, execution
     return;
   }
   const recalledBible = mergeRecalledState(bible, memory.state);
+  const writerModel = resolveRunAgentModel(policy, "writer");
+  const criticModel = resolveRunAgentModel(policy, "critic");
+  const judgeModel = resolveRunAgentModel(policy, "judge");
+  const stateModel = resolveRunAgentModel(policy, "state_updater");
+  const summarizerModel = resolveRunAgentModel(policy, "summarizer");
   const userId = run?.user_id ?? novel.user_id ?? undefined;
   await withLlmCallContext(generationCallContext({ runId: run?.id, novelId: novel_id, userId, phase: "running", execution }), async () => {
-    const result = await runChapterPipeline({
-      model: policy.model,
+    let result = await runChapterPipeline({
+      model: writerModel,
+      criticModel,
       novelId: novel_id, userId, signal: execution?.signal, bible: { ...bible, story_state: memory.state }, volumeArc: arc, profile, chapters: novel.chapters,
       chapterIndex: chapter_index, revisionRounds: run?.revision_rounds ?? payload.revision_rounds,
       novelSummary: novel.novel_summary?.summary, volumeSummaries: novel.volume_summaries,
@@ -104,43 +113,103 @@ export async function handleGenerateChapter(payload: Prisma.JsonValue, execution
       if (run) await markNeedsReview(run.id, `第 ${chapter_index} 章触发内容审核：${moderation.reason ?? "MODERATION_BLOCKED"}`);
       return;
     }
-    const qualityWindow = buildQualityWindow(novel.chapters, chapter_index, result, bible);
-    const gate = evaluateChapterGate(qualityWindow, bible, {
+    let qualityWindow = buildQualityWindow(novel.chapters, chapter_index, result, bible);
+    let gate = evaluateChapterGate(qualityWindow, bible, {
       qualityFloor: run?.quality_floor, criticIssues: result.criticIssues,
     });
     // P2 LLM Judge：窗口级语义与宏观结构评分。shadow 只记录（标定前不判定）；
-    // enforce 在宏观结构均分 < 5（连续重复节拍/线索无限递延/局面不变）时止链。
+    // enforce 在宏观结构均分 < threshold（连续重复节拍/线索无限递延/局面不变）时触发定向修订或止链。
+    const macroThreshold = policy.judge_macro_threshold ?? DEFAULT_JUDGE_MACRO_THRESHOLD;
+    const maxJudgeRevisions = policy.judge_mode === "enforce" ? (policy.judge_max_revisions ?? 0) : 0;
+    const asyncShadowEnv = ["1", "true"].includes(process.env.JOB_JUDGE_ASYNC_SHADOW?.trim().toLowerCase() ?? "");
+    const asyncShadowJudge = policy.judge_mode === "shadow" && (policy.judge_async_shadow ?? asyncShadowEnv);
     let judgeBlockReason: string | null = null;
+    let pendingShadowJudgePayload: Prisma.InputJsonValue | null = null;
     if (policy.judge_mode !== "off") {
       // 悬置期待账本（2026-10-03 裁决）：judge 需要看见跨章延宕循环才能识别
       // 「再探一次—半个答案—收好—大事再说」的腻章模式。
-      const state = memory.state;
-      const openExpectations = [
-        ...(state?.foreshadowing ?? []).filter(f => f.status === "planted" || f.status === "reinforced")
-          .map(f => ({ title: f.clue, kind: "伏笔" as const, ageChapters: chapter_index - (f.introduced_in ?? chapter_index), status: f.status })),
-        ...(state?.plot_threads ?? []).filter(t => t.status !== "resolved")
-          .map(t => ({ title: t.title, kind: "线索" as const, ageChapters: chapter_index - (t.introduced_in ?? chapter_index), status: t.status })),
-      ].filter(e => e.ageChapters >= 2).sort((a, b) => b.ageChapters - a.ageChapters).slice(0, 12);
-      const assessment = await scoreJudgeAttempt({
-        window: qualityWindow, bible, openExpectations, novelId: novel_id, runId: run_id,
-        chapterIndex: chapter_index, mode: policy.judge_mode, model: policy.model,
-        qualityFloor: run?.quality_floor ?? DEFAULT_QUALITY_FLOOR, heuristicPct: gate.scorePct, gatePass: gate.pass,
-      });
-      if (assessment) {
-        const { verdict, comparable, macro, wouldBlock } = assessment;
-        if (policy.judge_mode === "shadow") {
-          logInfo("gate.judge.shadow", { novel_id, chapter_index, heuristic_pct: gate.scorePct,
-            judge_comparable: comparable, judge_macro: macro, summary: verdict.summary, confidence: verdict.confidence });
-        } else if (wouldBlock) {
-          judgeBlockReason = `LLM Judge 宏观结构评分 ${macro}/10 < 5：${verdict.summary}`;
+      const openExpectations = collectOpenExpectations(memory.state, chapter_index);
+      if (asyncShadowJudge) {
+        pendingShadowJudgePayload = {
+          novel_id,
+          ...(run_id ? { run_id } : {}),
+          ...(userId ? { user_id: userId } : {}),
+          chapter_index,
+          mode: "shadow",
+          ...(judgeModel ? { model: judgeModel } : {}),
+          quality_floor: run?.quality_floor ?? DEFAULT_QUALITY_FLOOR,
+          heuristic_pct: gate.scorePct,
+          gate_pass: gate.pass,
+          macro_threshold: macroThreshold,
+          window: qualityWindow.map((c) => ({
+            chapterIndex: c.chapterIndex,
+            title: c.title,
+            content: c.content,
+            ...(c.outlineSummary ? { outlineSummary: c.outlineSummary } : {}),
+          })),
+          open_expectations: openExpectations.map((e) => ({ ...e })),
+        } satisfies Prisma.InputJsonValue;
+      } else {
+        let assessment = await scoreJudgeAttempt({
+          window: qualityWindow, bible, openExpectations, novelId: novel_id, runId: run_id,
+          chapterIndex: chapter_index, mode: policy.judge_mode, model: judgeModel,
+          qualityFloor: run?.quality_floor ?? DEFAULT_QUALITY_FLOOR, heuristicPct: gate.scorePct, gatePass: gate.pass,
+          macroThreshold,
+        });
+        for (let attempt = 0; attempt < maxJudgeRevisions && gate.pass && assessment?.wouldBlock; attempt += 1) {
+          const revised = await reviseChapterForMacroFeedback({
+            model: writerModel,
+            criticModel,
+            novelId: novel_id, userId, signal: execution?.signal, bible: { ...bible, story_state: memory.state },
+            volumeArc: arc, profile, chapters: novel.chapters, chapterIndex: chapter_index,
+            novelSummary: novel.novel_summary?.summary, volumeSummaries: novel.volume_summaries,
+            title: result.title,
+            content: result.content,
+            macroFeedback: extractMacroFeedback(assessment.verdict, assessment.macro ?? 0, macroThreshold, openExpectations),
+          });
+          result = {
+            ...revised,
+            cost: {
+              cny: result.cost.cny + revised.cost.cny,
+              tokenIn: result.cost.tokenIn + revised.cost.tokenIn,
+              tokenOut: result.cost.tokenOut + revised.cost.tokenOut,
+            },
+            rawCleanupHits: result.rawCleanupHits,
+          };
+          const revisedModeration = await moderateContent({ route: "/jobs/generate_chapter", text: result.content, userId, novelId: novel_id });
+          if (!revisedModeration.allowed) {
+            if (run) await markNeedsReview(run.id, `第 ${chapter_index} 章触发内容审核：${revisedModeration.reason ?? "MODERATION_BLOCKED"}`);
+            return;
+          }
+          qualityWindow = buildQualityWindow(novel.chapters, chapter_index, result, bible);
+          gate = evaluateChapterGate(qualityWindow, bible, {
+            qualityFloor: run?.quality_floor, criticIssues: result.criticIssues,
+          });
+          if (!gate.pass) break;
+          assessment = await scoreJudgeAttempt({
+            window: qualityWindow, bible, openExpectations, novelId: novel_id, runId: run_id,
+            chapterIndex: chapter_index, mode: policy.judge_mode, model: judgeModel,
+            qualityFloor: run?.quality_floor ?? DEFAULT_QUALITY_FLOOR, heuristicPct: gate.scorePct, gatePass: gate.pass,
+            macroThreshold,
+          });
+        }
+        if (assessment) {
+          const { verdict, comparable, macro, wouldBlock } = assessment;
+          if (policy.judge_mode === "shadow") {
+            logInfo("gate.judge.shadow", { novel_id, chapter_index, heuristic_pct: gate.scorePct,
+              judge_comparable: comparable, judge_macro: macro, summary: verdict.summary, confidence: verdict.confidence });
+          } else if (wouldBlock) {
+            judgeBlockReason = `LLM Judge 宏观结构评分 ${macro}/10 < ${macroThreshold}：${verdict.summary}`;
+          }
         }
       }
     }
     // Failed output remains an editable draft; it never receives done status.
-    let state = (gate.pass && !judgeBlockReason) ? await chapterStateDiff(novel_id, recalledBible, result, policy.model, memory.state, policy.max_state_changes) : { reason: judgeBlockReason ?? gate.reason };
+    let state = (gate.pass && !judgeBlockReason) ? await chapterStateDiff(novel_id, recalledBible, result, stateModel, memory.state, policy.max_state_changes) : { reason: judgeBlockReason ?? gate.reason };
     const overdue = state.bible ? overduePayoffs(arc, state.bible.story_state, chapter_index) : [];
     if (overdue.length) state = { reason: `本章已到线索回收期限：${overdue.join("、")}` };
-    const accepted = gate.pass && Boolean(state.bible);
+    const stateDiffOnlyFailure = gate.pass && !judgeBlockReason && !state.bible && overdue.length === 0;
+    const accepted = gate.pass && !judgeBlockReason && Boolean(state.bible);
     try {
       await prisma.$transaction(async tx => {
         await execution?.assertActive(tx);
@@ -161,38 +230,53 @@ export async function handleGenerateChapter(payload: Prisma.JsonValue, execution
           chapter_id: existing.id, title: existing.title, content: existing.content, status: existing.status, source: "ai",
         } });
         if (state.bible) {
-          const updated = await tx.bibleDraft.update({ where: { novel_id, updated_at: novel.bible!.updated_at }, data: { content: state.bible } });
-          await syncStoryMemory(tx, novel_id, state.bible, updated.updated_at, { kind: "generated_chapter", chapterIndex: chapter_index, chapterId: chapter.id, chapterVersion: chapter.version });
+          const compactedBible = compactBibleCompatibilitySnapshot(state.bible, chapter_index);
+          const updated = await tx.bibleDraft.update({ where: { novel_id, updated_at: novel.bible!.updated_at }, data: { content: compactedBible } });
+          await syncStoryMemory(tx, novel_id, compactedBible, updated.updated_at, { kind: "generated_chapter", chapterIndex: chapter_index, chapterId: chapter.id, chapterVersion: chapter.version });
         }
         for (const type of ["summarize_chapter", "index_chapter"] as const) {
           await tx.backgroundJob.create({ data: { type, novel_id, status: "pending",
-            payload: { novel_id, chapter_id: chapter.id, ...(run_id ? { run_id } : {}) } } });
+            priority: getJobTypeConfig(type).defaultPriority,
+            payload: {
+              novel_id,
+              chapter_id: chapter.id,
+              ...(run_id ? { run_id } : {}),
+              ...(type === "summarize_chapter" && summarizerModel ? { model: summarizerModel } : {}),
+            } } });
+        }
+        if (pendingShadowJudgePayload) {
+          await tx.backgroundJob.create({
+            data: {
+              type: "judge_chapter",
+              novel_id,
+              status: "pending",
+              priority: getJobTypeConfig("judge_chapter").defaultPriority,
+              payload: pendingShadowJudgePayload,
+            },
+          });
         }
         if (run) {
           const latest = await tx.novelGenerationRun.findUniqueOrThrow({ where: { id: run.id } });
-          const budgetPause = generationBudgetPause(latest);
-          const overBudget = Boolean(budgetPause);
-          const atVolumeEnd = getVolumes(bible).some(v => v.chapters.at(-1)?.index === chapter_index && (!policy.continuous || v.chapters.length >= 80));
-          const horizonReached = chapter_index >= run.total_chapters;
-          const completed = (!policy.continuous && (accepted || run.checkpoint_mode === "none") && horizonReached)
-            || (policy.continuous && accepted && policy.stop_after_chapter != null && chapter_index >= policy.stop_after_chapter);
-          const needsReview = !accepted && (policy.continuous || run.checkpoint_mode !== "none");
-          const paused = !completed && (overBudget || (run.checkpoint_mode === "per_volume" && atVolumeEnd));
-          const planning = policy.continuous && horizonReached && !paused && !needsReview;
-          const total = planning ? Math.min(policy.stop_after_chapter ?? 2_147_483_647, nextPlanningTarget(chapter_index, policy.planning_window)) : run.total_chapters;
-          const status = needsReview ? "needs_review" : completed ? "completed" : paused ? "paused" : planning ? "planning" : "running";
-          await tx.novelGenerationRun.update({ where: { id: run.id }, data: {
-            status, ...((accepted || (!policy.continuous && run.checkpoint_mode === "none")) ? { current_chapter: chapter_index } : {}),
-            ...(planning ? { total_chapters: total } : {}),
-            ...(accepted ? { last_progress_at: new Date() } : {}),
-            ...(status === "paused" ? { pause_reason: budgetPause?.pause_reason ?? "volume_review", resume_after: budgetPause?.resume_after ?? null } : {}),
-            last_error: needsReview ? `第 ${chapter_index} 章需要复核：${state.reason ?? gate.reason}`
-              : overBudget ? budgetPause!.last_error : paused ? "本卷已完成，请复核后继续" : null,
-          } });
-          if (status === "running" || status === "planning") await tx.backgroundJob.create({ data: {
-            type: planning ? "plan_outline" : "generate_chapter", novel_id, status: "pending",
-            payload: { novel_id, ...(planning ? { target_chapters: total } : { chapter_index: chapter_index + 1 }), run_id: run.id },
-          } });
+          const transition = computeChapterRunTransition({
+            run,
+            latest,
+            bible,
+            policy,
+            chapterIndex: chapter_index,
+            accepted,
+            failureReason: state.reason ?? gate.reason,
+            stateDiffOnlyFailure,
+          });
+          await tx.novelGenerationRun.update({ where: { id: run.id }, data: transition.updateData });
+          if (transition.nextJob) {
+            await tx.backgroundJob.create({ data: {
+              type: transition.nextJob.type,
+              novel_id,
+              status: "pending",
+              priority: getJobTypeConfig(transition.nextJob.type).defaultPriority,
+              payload: transition.nextJob.payload,
+            } });
+          }
         }
         execution?.signal.throwIfAborted();
       });
@@ -231,4 +315,25 @@ function buildQualityWindow(
     rawCleanupHits: result.rawCleanupHits,
   });
   return window.slice(-3);
+}
+
+const MACRO_DIMENSION_KEYS = new Set(["clue_payoff", "situation_change", "arc_progress"]);
+
+function extractMacroFeedback(
+  verdict: JudgeVerdict,
+  macroScore: number,
+  threshold: number,
+  openExpectations: ReadonlyArray<OpenExpectation>,
+) {
+  const weakDimensions = verdict.scores
+    .filter((s) => MACRO_DIMENSION_KEYS.has(s.key) && s.score < threshold)
+    .sort((a, b) => a.score - b.score)
+    .map((s) => ({ key: s.key, score: s.score, evidence: s.evidence }));
+  return {
+    macroScore,
+    threshold,
+    summary: verdict.summary,
+    weakDimensions,
+    openExpectations,
+  };
 }

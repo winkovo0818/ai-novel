@@ -4,8 +4,10 @@ import type { BackgroundJob } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { type JobExecution, createJobExecution } from "./execution";
 
-export type JobType = "summarize_chapter" | "index_chapter" | "refresh_summaries" | "generate_chapter" | "plan_outline" | "backfill_state";
-export const JOB_TYPES: readonly JobType[] = ["summarize_chapter", "index_chapter", "refresh_summaries", "generate_chapter", "plan_outline", "backfill_state"] as const;
+export type JobType = "summarize_chapter" | "index_chapter" | "refresh_summaries" | "generate_chapter" | "plan_outline" | "backfill_state" | "judge_chapter";
+export const JOB_TYPES: readonly JobType[] = ["summarize_chapter", "index_chapter", "refresh_summaries", "generate_chapter", "plan_outline", "backfill_state", "judge_chapter"] as const;
+const NOVEL_SERIAL_JOB_TYPES: readonly JobType[] = ["generate_chapter", "plan_outline", "backfill_state"];
+const NOVEL_SERIAL_JOB_TYPE_SET = new Set<string>(NOVEL_SERIAL_JOB_TYPES);
 
 export type JobStatus = "pending" | "running" | "done" | "failed";
 
@@ -13,6 +15,7 @@ export interface EnqueueJobInput {
   type: JobType;
   payload: Prisma.InputJsonValue;
   novelId: string;
+  priority?: number;
 }
 
 export interface ClaimNextJobOptions {
@@ -25,6 +28,8 @@ export interface JobTypeConfig {
   timeoutMs: number;
   maxAttempts: number;
   maxConcurrent: number;
+  perNovelMaxConcurrent: number;
+  defaultPriority: number;
 }
 
 /**
@@ -42,6 +47,7 @@ export async function enqueueJob(input: EnqueueJobInput) {
       type: input.type,
       payload: input.payload,
       status: "pending",
+      priority: input.priority ?? getJobTypeConfig(input.type).defaultPriority,
     },
   });
 }
@@ -64,44 +70,64 @@ const DEFAULT_JOB_TYPE_CONFIG: JobTypeConfig = {
   timeoutMs: 120_000,
   maxAttempts: 3,
   maxConcurrent: 2,
+  perNovelMaxConcurrent: 2,
+  defaultPriority: 0,
 };
 
 const JOB_TYPE_CONFIG: Record<JobType, JobTypeConfig> = {
-  plan_outline: { timeoutMs: numberFromEnv("JOB_PLAN_OUTLINE_TIMEOUT_MS", 300_000), maxAttempts: 2, maxConcurrent: 1 },
+  plan_outline: {
+    timeoutMs: numberFromEnv("JOB_PLAN_OUTLINE_TIMEOUT_MS", 300_000),
+    maxAttempts: 2,
+    maxConcurrent: numberFromEnv("JOB_PLAN_OUTLINE_MAX_CONCURRENT", 2),
+    perNovelMaxConcurrent: 1,
+    defaultPriority: 0,
+  },
   summarize_chapter: {
     timeoutMs: numberFromEnv("JOB_SUMMARIZE_TIMEOUT_MS", 150_000),
     maxAttempts: numberFromEnv("JOB_SUMMARIZE_MAX_ATTEMPTS", 3),
     maxConcurrent: numberFromEnv("JOB_SUMMARIZE_MAX_CONCURRENT", 2),
+    perNovelMaxConcurrent: 2,
+    defaultPriority: 10,
   },
   index_chapter: {
     timeoutMs: numberFromEnv("JOB_INDEX_TIMEOUT_MS", 120_000),
     maxAttempts: numberFromEnv("JOB_INDEX_MAX_ATTEMPTS", 3),
     maxConcurrent: numberFromEnv("JOB_INDEX_MAX_CONCURRENT", 2),
+    perNovelMaxConcurrent: 2,
+    defaultPriority: 10,
   },
   refresh_summaries: {
     timeoutMs: numberFromEnv("JOB_REFRESH_TIMEOUT_MS", 180_000),
     maxAttempts: numberFromEnv("JOB_REFRESH_MAX_ATTEMPTS", 2),
     maxConcurrent: numberFromEnv("JOB_REFRESH_MAX_CONCURRENT", 1),
+    perNovelMaxConcurrent: 1,
+    defaultPriority: 5,
   },
-  // Auto-pilot: one job writes one whole chapter (draft → critic → revise →
-  // persist), so its budget dwarfs the post-processing jobs. Serial
-  // (maxConcurrent 1) so chapters generate one at a time — avoids two chapters
-  // racing to write the same Bible, and eases LLM rate limits. The budget must
-  // exceed draft + rounds×(critic + revise): too small and a slow model both
-  // exhausts its deadline. Cancellation and write leases prevent timed out
-  // handlers from committing after a retry has begun.
-  // F1: 补跑批准章节的 state-diff。每个间隙章节一次 90s LLM 调用，滞后最多
-  // 数章；15min 覆盖 8+ 章的最坏情况。串行执行避免与 generate_chapter 竞争 Bible。
+  // Auto-pilot: serialize per novel (perNovelMaxConcurrent: 1 + mutual exclusion
+  // across generate_chapter / plan_outline / backfill_state) so two chapters of
+  // the same book never race on the Bible, while allowing different novels to run
+  // concurrently up to the global cap.
   backfill_state: {
     timeoutMs: numberFromEnv("JOB_BACKFILL_STATE_TIMEOUT_MS", 900_000),
-    maxAttempts: numberFromEnv("JOB_BACKFILL_STATE_MAX_ATTEMPTS", 2),
-    maxConcurrent: 1,
+    maxAttempts: 2,
+    maxConcurrent: numberFromEnv("JOB_BACKFILL_STATE_MAX_CONCURRENT", 2),
+    perNovelMaxConcurrent: 1,
+    defaultPriority: 0,
   },
   // 20min covers the worst case (240s draft + 2×(120s critic + 240s revise)).
   generate_chapter: {
     timeoutMs: numberFromEnv("JOB_GENERATE_CHAPTER_TIMEOUT_MS", 1_200_000),
     maxAttempts: numberFromEnv("JOB_GENERATE_CHAPTER_MAX_ATTEMPTS", 2),
-    maxConcurrent: numberFromEnv("JOB_GENERATE_CHAPTER_MAX_CONCURRENT", 1),
+    maxConcurrent: numberFromEnv("JOB_GENERATE_CHAPTER_MAX_CONCURRENT", 3),
+    perNovelMaxConcurrent: 1,
+    defaultPriority: 0,
+  },
+  judge_chapter: {
+    timeoutMs: numberFromEnv("JOB_JUDGE_CHAPTER_TIMEOUT_MS", 180_000),
+    maxAttempts: numberFromEnv("JOB_JUDGE_CHAPTER_MAX_ATTEMPTS", 2),
+    maxConcurrent: numberFromEnv("JOB_JUDGE_CHAPTER_MAX_CONCURRENT", 2),
+    perNovelMaxConcurrent: 1,
+    defaultPriority: -10,
   },
 };
 
@@ -145,11 +171,18 @@ export async function claimNextJob(options: ClaimNextJobOptions = {}): Promise<B
     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(${CLAIM_LOCK_KEY}::bigint)`;
     const statuses = normalizeList(options.status ?? "pending");
     const types = normalizeList(options.type);
-    const typeConstraint = await buildClaimTypeConstraint(types, tx);
-    if (typeConstraint === null) return null;
-    const where = buildClaimWhere(options.novelId, statuses, typeConstraint);
+    const running = await tx.backgroundJob.findMany({
+      where: { status: "running" },
+      select: { type: true, novel_id: true },
+    });
+    const constraints = buildClaimConstraints(types, running, options.novelId);
+    if (constraints === null) return null;
+    const where = buildClaimWhere(options.novelId, statuses, constraints.typeConstraint, constraints.notClauses);
     while (true) {
-      const candidate = await tx.backgroundJob.findFirst({ where, orderBy: { created_at: "asc" } });
+      const candidate = await tx.backgroundJob.findFirst({
+        where,
+        orderBy: [{ priority: "desc" }, { created_at: "asc" }],
+      });
       if (!candidate) return null;
       const startedAt = new Date();
       const claimed = await tx.backgroundJob.updateMany({
@@ -167,8 +200,11 @@ export async function runJob(jobId: string): Promise<JobStatus> {
     const candidate = await tx.backgroundJob.findUnique({ where: { id: jobId } });
     if (!candidate || !["pending", "failed"].includes(candidate.status)) return null;
     if (candidate.available_at === null || (candidate.available_at && candidate.available_at > new Date())) return null;
-    const running = await tx.backgroundJob.count({ where: { type: candidate.type, status: "running" } });
-    if (running >= getJobTypeConfig(candidate.type).maxConcurrent) return null;
+    const running = await tx.backgroundJob.findMany({
+      where: { status: "running" },
+      select: { type: true, novel_id: true },
+    });
+    if (!canRunJob(candidate.type, candidate.novel_id, running)) return null;
     const startedAt = new Date();
     const claimed = await tx.backgroundJob.updateMany({
       where: { id: jobId, status: { in: ["pending", "failed"] } },
@@ -246,45 +282,98 @@ function normalizeList<T>(value: T | readonly T[] | undefined): T[] {
   return [value as T];
 }
 
-async function buildClaimTypeConstraint(
-  requestedTypes: readonly JobType[],
-  tx: Prisma.TransactionClient,
-): Promise<Prisma.StringFilter<"BackgroundJob"> | undefined | null> {
-  const typesToCheck = requestedTypes.length > 0 ? requestedTypes : JOB_TYPES;
-  const saturatedTypes = await findSaturatedJobTypes(typesToCheck, tx);
+interface RunningJobRow {
+  type: string;
+  novel_id: string;
+}
 
-  if (requestedTypes.length > 0) {
-    const availableTypes = requestedTypes.filter((type) => !saturatedTypes.has(type));
-    return availableTypes.length > 0 ? { in: availableTypes } : null;
+interface RunningJobSummary {
+  globalCounts: Map<string, number>;
+  novelTypeCounts: Map<string, number>;
+  novelsWithSerialJob: Set<string>;
+}
+
+function summarizeRunningJobs(running: readonly RunningJobRow[]): RunningJobSummary {
+  const globalCounts = new Map<string, number>();
+  const novelTypeCounts = new Map<string, number>();
+  const novelsWithSerialJob = new Set<string>();
+  for (const row of running) {
+    globalCounts.set(row.type, (globalCounts.get(row.type) ?? 0) + 1);
+    const key = `${row.novel_id}\0${row.type}`;
+    novelTypeCounts.set(key, (novelTypeCounts.get(key) ?? 0) + 1);
+    if (NOVEL_SERIAL_JOB_TYPE_SET.has(row.type)) {
+      novelsWithSerialJob.add(row.novel_id);
+    }
+  }
+  return { globalCounts, novelTypeCounts, novelsWithSerialJob };
+}
+
+function canRunJob(type: string, novelId: string, running: readonly RunningJobRow[]): boolean {
+  const summary = summarizeRunningJobs(running);
+  const config = getJobTypeConfig(type);
+  if ((summary.globalCounts.get(type) ?? 0) >= config.maxConcurrent) return false;
+  if (NOVEL_SERIAL_JOB_TYPE_SET.has(type) && summary.novelsWithSerialJob.has(novelId)) return false;
+  if ((summary.novelTypeCounts.get(`${novelId}\0${type}`) ?? 0) >= config.perNovelMaxConcurrent) return false;
+  return true;
+}
+
+function buildClaimConstraints(
+  requestedTypes: readonly JobType[],
+  running: readonly RunningJobRow[],
+  scopedNovelId?: string,
+): { typeConstraint: Prisma.StringFilter<"BackgroundJob"> | undefined; notClauses: Prisma.BackgroundJobWhereInput[] } | null {
+  const summary = summarizeRunningJobs(running);
+  const typesToCheck = requestedTypes.length > 0 ? requestedTypes : JOB_TYPES;
+  const saturatedTypes = new Set<JobType>();
+  for (const type of typesToCheck) {
+    if ((summary.globalCounts.get(type) ?? 0) >= getJobTypeConfig(type).maxConcurrent) {
+      saturatedTypes.add(type);
+    }
   }
 
-  if (saturatedTypes.size === 0) return undefined;
-  if (saturatedTypes.size === JOB_TYPES.length) return null;
-  return { notIn: [...saturatedTypes] };
+  let typeConstraint: Prisma.StringFilter<"BackgroundJob"> | undefined;
+  if (requestedTypes.length > 0) {
+    const availableTypes = requestedTypes.filter((type) => !saturatedTypes.has(type));
+    if (availableTypes.length === 0) return null;
+    typeConstraint = { in: availableTypes };
+  } else if (saturatedTypes.size === JOB_TYPES.length) {
+    return null;
+  } else if (saturatedTypes.size > 0) {
+    typeConstraint = { notIn: [...saturatedTypes] };
+  }
+
+  const notClauses: Prisma.BackgroundJobWhereInput[] = [];
+  for (const novelId of summary.novelsWithSerialJob) {
+    if (scopedNovelId && novelId !== scopedNovelId) continue;
+    notClauses.push({ novel_id: novelId, type: { in: [...NOVEL_SERIAL_JOB_TYPES] } });
+  }
+  for (const [key, count] of summary.novelTypeCounts) {
+    const sep = key.indexOf("\0");
+    const novelId = key.slice(0, sep);
+    const type = key.slice(sep + 1);
+    if (scopedNovelId && novelId !== scopedNovelId) continue;
+    if (NOVEL_SERIAL_JOB_TYPE_SET.has(type)) continue;
+    if (count >= getJobTypeConfig(type).perNovelMaxConcurrent) {
+      notClauses.push({ novel_id: novelId, type });
+    }
+  }
+
+  return { typeConstraint, notClauses };
 }
 
 function buildClaimWhere(
   novelId: string | undefined,
   statuses: readonly Extract<JobStatus, "pending" | "failed">[],
   typeConstraint: Prisma.StringFilter<"BackgroundJob"> | undefined,
+  notClauses: readonly Prisma.BackgroundJobWhereInput[],
 ): Prisma.BackgroundJobWhereInput {
   return {
     status: { in: [...statuses] },
     available_at: { lte: new Date() },
     ...(novelId ? { novel_id: novelId } : {}),
     ...(typeConstraint ? { type: typeConstraint } : {}),
+    ...(notClauses.length > 0 ? { NOT: [...notClauses] } : {}),
   };
-}
-
-async function findSaturatedJobTypes(types: readonly JobType[], tx: Prisma.TransactionClient): Promise<Set<JobType>> {
-  const saturated = new Set<JobType>();
-  for (const type of types) {
-    const running = await tx.backgroundJob.count({
-      where: { type, status: "running" },
-    });
-    if (running >= getJobTypeConfig(type).maxConcurrent) saturated.add(type);
-  }
-  return saturated;
 }
 
 function isJobType(type: string): type is JobType {
@@ -307,8 +396,8 @@ export async function runPendingJobsForNovel(novelId: string): Promise<number> {
   await sweepStaleRunningJobs(novelId);
 
   const pending = await prisma.backgroundJob.findMany({
-    where: { novel_id: novelId, status: "pending", type: { notIn: ["generate_chapter", "plan_outline", "backfill_state"] } },
-    orderBy: { created_at: "asc" },
+    where: { novel_id: novelId, status: "pending", type: { notIn: ["generate_chapter", "plan_outline", "backfill_state", "judge_chapter"] } },
+    orderBy: [{ priority: "desc" }, { created_at: "asc" }],
     select: { id: true },
   });
 

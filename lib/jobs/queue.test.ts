@@ -29,6 +29,7 @@ vi.mock("@/lib/db", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   count.mockResolvedValue(0);
+  findMany.mockResolvedValue([]);
 });
 
 describe("enqueueJob", () => {
@@ -44,23 +45,32 @@ describe("enqueueJob", () => {
         type: "summarize_chapter",
         payload: { chapter_id: "c-1" },
         status: "pending",
+        priority: 10,
       },
     });
   });
 });
 
 describe("getJobTypeConfig", () => {
-  it("gives generate_chapter a long, serial budget (auto-pilot whole-chapter job)", async () => {
+  it("gives generate_chapter a long, per-novel-serial budget while allowing multi-novel concurrency", async () => {
     const { getJobTypeConfig } = await import("./queue");
     const config = getJobTypeConfig("generate_chapter");
     expect(config.timeoutMs).toBe(1_200_000);
     expect(config.maxAttempts).toBe(2);
-    expect(config.maxConcurrent).toBe(1);
+    expect(config.maxConcurrent).toBe(3);
+    expect(config.perNovelMaxConcurrent).toBe(1);
+    expect(config.defaultPriority).toBe(0);
   });
 
   it("falls back to the default config for unknown job types", async () => {
     const { getJobTypeConfig } = await import("./queue");
-    expect(getJobTypeConfig("not_a_real_job")).toEqual({ timeoutMs: 120_000, maxAttempts: 3, maxConcurrent: 2 });
+    expect(getJobTypeConfig("not_a_real_job")).toEqual({
+      timeoutMs: 120_000,
+      maxAttempts: 3,
+      maxConcurrent: 2,
+      perNovelMaxConcurrent: 2,
+      defaultPriority: 0,
+    });
   });
 });
 
@@ -280,7 +290,7 @@ describe("claimNextJob", () => {
 
     expect(findFirst).toHaveBeenCalledWith({
       where: { status: { in: ["pending"] }, available_at: { lte: expect.any(Date) } },
-      orderBy: { created_at: "asc" },
+      orderBy: [{ priority: "desc" }, { created_at: "asc" }],
     });
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: "job-1", status: { in: ["pending"] } },
@@ -315,7 +325,7 @@ describe("claimNextJob", () => {
         novel_id: "n-2",
         type: { in: ["index_chapter", "refresh_summaries"] },
       },
-      orderBy: { created_at: "asc" },
+      orderBy: [{ priority: "desc" }, { created_at: "asc" }],
     });
   });
 
@@ -325,13 +335,14 @@ describe("claimNextJob", () => {
     try {
       vi.resetModules();
       const { claimNextJob } = await import("./queue");
-      count.mockResolvedValue(1);
+      findMany.mockResolvedValue([{ type: "refresh_summaries", novel_id: "n-other" }]);
 
       const claimed = await claimNextJob({ type: "refresh_summaries" });
 
       expect(claimed).toBeNull();
-      expect(count).toHaveBeenCalledWith({
-        where: { type: "refresh_summaries", status: "running" },
+      expect(findMany).toHaveBeenCalledWith({
+        where: { status: "running" },
+        select: { type: true, novel_id: true },
       });
       expect(findFirst).not.toHaveBeenCalled();
     } finally {
@@ -347,10 +358,7 @@ describe("claimNextJob", () => {
     try {
       vi.resetModules();
       const { claimNextJob } = await import("./queue");
-      count
-        .mockResolvedValueOnce(0)
-        .mockResolvedValueOnce(0)
-        .mockResolvedValueOnce(1);
+      findMany.mockResolvedValue([{ type: "refresh_summaries", novel_id: "n-other" }]);
       findFirst.mockResolvedValue(null);
 
       await claimNextJob();
@@ -359,14 +367,33 @@ describe("claimNextJob", () => {
         where: {
           status: { in: ["pending"] }, available_at: { lte: expect.any(Date) },
           type: { notIn: ["refresh_summaries"] },
+          NOT: [{ novel_id: "n-other", type: "refresh_summaries" }],
         },
-        orderBy: { created_at: "asc" },
+        orderBy: [{ priority: "desc" }, { created_at: "asc" }],
       });
     } finally {
       if (prev === undefined) delete process.env.JOB_REFRESH_MAX_CONCURRENT;
       else process.env.JOB_REFRESH_MAX_CONCURRENT = prev;
       vi.resetModules();
     }
+  });
+
+  it("allows multi-novel generate_chapter concurrency while excluding the already-running novel's serial types", async () => {
+    const { claimNextJob } = await import("./queue");
+    findMany.mockResolvedValue([{ type: "generate_chapter", novel_id: "n-busy" }]);
+    findFirst.mockResolvedValue(null);
+
+    await claimNextJob({ type: "generate_chapter" });
+
+    expect(findFirst).toHaveBeenCalledWith({
+      where: {
+        status: { in: ["pending"] },
+        available_at: { lte: expect.any(Date) },
+        type: { in: ["generate_chapter"] },
+        NOT: [{ novel_id: "n-busy", type: { in: ["generate_chapter", "plan_outline", "backfill_state"] } }],
+      },
+      orderBy: [{ priority: "desc" }, { created_at: "asc" }],
+    });
   });
 
   it("retries when another worker claimed the same candidate first", async () => {
@@ -466,8 +493,8 @@ describe("runPendingJobsForNovel", () => {
 
     expect(processed).toBe(2);
     expect(findMany).toHaveBeenCalledWith({
-      where: { novel_id: "n", status: "pending", type: { notIn: ["generate_chapter", "plan_outline", "backfill_state"] } },
-      orderBy: { created_at: "asc" },
+      where: { novel_id: "n", status: "pending", type: { notIn: ["generate_chapter", "plan_outline", "backfill_state", "judge_chapter"] } },
+      orderBy: [{ priority: "desc" }, { created_at: "asc" }],
       select: { id: true },
     });
     expect(handler).toHaveBeenCalledTimes(2);

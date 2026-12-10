@@ -112,6 +112,7 @@ describe("POST /api/novels/[id]/jobs", () => {
         type: "summarize_chapter",
         payload: { chapter_id: "c-1" },
         status: "pending",
+        priority: 10,
       },
     });
   });

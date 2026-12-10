@@ -17,7 +17,8 @@ import {
 import { decryptApiKey } from "./encryption";
 import { checkQuota, estimateLlmMessagesCostCny, logUsage } from "./usage";
 import { getLlmCallContext } from "./callContext";
-import { calculateModelCost } from "./pricing";
+import { calculateModelCost, type CacheTokenUsage } from "./pricing";
+import { resolveAgentEnvModel } from "./modelRouting";
 import { errorMessage, logInfo, logWarn } from "@/lib/observability/logger";
 import {
   anthropicHeaders,
@@ -82,6 +83,8 @@ export interface ChatCompletionResult {
   costCny: number;
   tookMs: number;
   model: string;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
 }
 
 export interface ChatStreamOptions {
@@ -115,6 +118,8 @@ export interface ChatStreamResult {
   costCny: number;
   tookMs: number;
   model: string;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
 }
 
 export interface ChatStreamCallbacks {
@@ -125,8 +130,8 @@ const DEFAULT_MODEL = process.env.DEEPSEEK_MODEL ?? "deepseek-chat";
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 /** Estimated cost; configure actual provider rates through LLM_PRICING_JSON. */
-function calcCostCny(tokenIn: number, tokenOut: number, model: string): number {
-  return calculateModelCost(tokenIn, tokenOut, model);
+function calcCostCny(tokenIn: number, tokenOut: number, model: string, cacheUsage?: CacheTokenUsage): number {
+  return calculateModelCost(tokenIn, tokenOut, model, undefined, cacheUsage);
 }
 
 function requireEnv(name: string): string {
@@ -149,6 +154,8 @@ interface LlmLogEntry {
   errCode?: string;
   userId?: string;
   novelId?: string;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
 }
 
 async function logLlmCall(entry: LlmLogEntry): Promise<void> {
@@ -161,6 +168,8 @@ async function logLlmCall(entry: LlmLogEntry): Promise<void> {
     model: entry.model,
     token_in: entry.tokenIn,
     token_out: entry.tokenOut,
+    ...(entry.cacheReadTokens ? { cache_read_tokens: entry.cacheReadTokens } : {}),
+    ...(entry.cacheWriteTokens ? { cache_write_tokens: entry.cacheWriteTokens } : {}),
     cost_cny: Number(entry.costCny.toFixed(6)),
     took_ms: entry.tookMs,
     status: entry.status,
@@ -190,12 +199,20 @@ async function logLlmCall(entry: LlmLogEntry): Promise<void> {
 
 interface DeepSeekResponse {
   choices?: Array<{ message?: { content?: string } }>;
-  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    prompt_tokens_details?: { cached_tokens?: number };
+  };
 }
 
 interface DeepSeekStreamChunk {
   choices?: Array<{ delta?: { content?: string } }>;
-  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    prompt_tokens_details?: { cached_tokens?: number };
+  };
 }
 
 /**
@@ -229,42 +246,73 @@ function getBaseUrl(): string {
   );
 }
 
+const MODEL_CONFIG_CACHE_TTL_MS = 30_000;
+const MODEL_LOOKUP_TIMEOUT = Symbol("model_lookup_timeout");
+type CachedModelLookup =
+  | { kind: "row"; config: ResolvedModelConfig; expiresAt: number }
+  | { kind: "none"; expiresAt: number };
+const modelConfigCache = new Map<string, CachedModelLookup>();
+
+/** Clear in-memory resolved model configuration cache (called after admin mutations and in tests). */
+export function invalidateModelConfigCache(): void {
+  modelConfigCache.clear();
+}
+
 /**
  * Resolve which provider/model to call. Prefers a DB-configured default row
  * (so users can manage credentials via /models without redeploying), and falls
  * back to DEEPSEEK_* env vars if the DB is unavailable or no row is enabled.
  *
- * The lookup is wrapped in a 500ms timeout so a slow / unreachable DB never
- * blocks an LLM call — env fallback wins in that case.
+ * Results (including verified "no enabled row") are cached for 30s to avoid a DB
+ * round-trip per LLM call; transient DB errors and 500ms timeouts are not cached.
  */
-async function resolveModelConfig(opts: { model?: string }): Promise<ResolvedModelConfig> {
-  try {
-    // 指定 model 名时按名查配置（支持多模型切换，如 eval 对比不同模型）；
-    // 否则用 is_default。生产调用从不传 model，故按名查分支仅 eval/测试触发。
-    const lookup = prisma.llmModel.findFirst({
-      where: opts.model ? { model: opts.model, is_enabled: true } : { is_default: true, is_enabled: true },
-      orderBy: { created_at: "asc" },
-    });
-    const row = await Promise.race([
-      lookup,
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 500)),
-    ]);
-    if (row) {
-      return {
-        baseUrl: row.base_url.replace(/\/+$/, ""),
-        apiKey: decryptApiKey(row.api_key),
-        model: row.model,
-        provider: row.provider,
-      };
+async function resolveModelConfig(opts: { model?: string; agent?: string }): Promise<ResolvedModelConfig> {
+  const requestedModel = opts.model?.trim() || resolveAgentEnvModel(opts.agent);
+  const cacheKey = requestedModel ? `model:${requestedModel}` : "default";
+  const now = Date.now();
+  const cached = modelConfigCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    if (cached.kind === "row") return cached.config;
+  } else {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // 指定 model 名或角色路由时按名查配置（如 eval 对比或按 Agent 角色分流模型）；
+      // 否则用 is_default。
+      const lookup = prisma.llmModel.findFirst({
+        where: requestedModel ? { model: requestedModel, is_enabled: true } : { is_default: true, is_enabled: true },
+        orderBy: { created_at: "asc" },
+      });
+      const outcome = await Promise.race([
+        lookup,
+        new Promise<typeof MODEL_LOOKUP_TIMEOUT>((resolve) => {
+          timer = setTimeout(() => resolve(MODEL_LOOKUP_TIMEOUT), 500);
+        }),
+      ]);
+      if (outcome === MODEL_LOOKUP_TIMEOUT) {
+        logWarn("llm.config_db_fallback", { reason: "DB lookup timed out after 500ms" });
+      } else if (outcome) {
+        const config: ResolvedModelConfig = {
+          baseUrl: outcome.base_url.replace(/\/+$/, ""),
+          apiKey: decryptApiKey(outcome.api_key),
+          model: outcome.model,
+          provider: outcome.provider,
+        };
+        modelConfigCache.set(cacheKey, { kind: "row", config, expiresAt: Date.now() + MODEL_CONFIG_CACHE_TTL_MS });
+        return config;
+      } else {
+        modelConfigCache.set(cacheKey, { kind: "none", expiresAt: Date.now() + MODEL_CONFIG_CACHE_TTL_MS });
+      }
+    } catch (err) {
+      logWarn("llm.config_db_fallback", { reason: errorMessage(err) });
+      // Fall through to env-based config without caching transient DB errors.
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-  } catch (err) {
-    logWarn("llm.config_db_fallback", { reason: errorMessage(err) });
-    // Fall through to env-based config.
   }
   return {
     baseUrl: getBaseUrl(),
     apiKey: requireEnv("DEEPSEEK_API_KEY"),
-    model: opts.model ?? DEFAULT_MODEL,
+    model: requestedModel ?? DEFAULT_MODEL,
     provider: "deepseek",
   };
 }
@@ -282,6 +330,9 @@ export async function streamChatCompletion(
   let content = "";
   let tokenIn = 0;
   let tokenOut = 0;
+  let cacheReadTokens = 0;
+  let cacheWriteTokens = 0;
+  let cacheUsage: CacheTokenUsage | undefined;
 
   // Stays a no-op until the fetch wires up the external signal listener.
   // Hoisted here so the outer finally can always detach it after the
@@ -309,7 +360,7 @@ export async function streamChatCompletion(
       return result;
     }
 
-    const config = await resolveModelConfig({ model: opts.model });
+    const config = await resolveModelConfig({ model: opts.model, agent: opts.agent });
     model = config.model;
     const apiKey = config.apiKey;
     const anthropic = isAnthropicConfig(config);
@@ -408,16 +459,27 @@ export async function streamChatCompletion(
         tokenOut = anthropic
           ? chunk.message?.usage?.output_tokens ?? chunk.usage?.output_tokens ?? tokenOut
           : chunk.usage?.completion_tokens ?? tokenOut;
+        cacheReadTokens = anthropic
+          ? chunk.message?.usage?.cache_read_input_tokens ?? chunk.usage?.cache_read_input_tokens ?? cacheReadTokens
+          : chunk.usage?.prompt_tokens_details?.cached_tokens ?? cacheReadTokens;
+        cacheWriteTokens = anthropic
+          ? chunk.message?.usage?.cache_creation_input_tokens ?? chunk.usage?.cache_creation_input_tokens ?? cacheWriteTokens
+          : cacheWriteTokens;
       }
     }
 
-    const result = {
+    cacheUsage = cacheReadTokens > 0 || cacheWriteTokens > 0
+      ? { readTokens: cacheReadTokens, writeTokens: cacheWriteTokens, readIncludedInInput: !anthropic }
+      : undefined;
+    const result: ChatStreamResult = {
       content,
       tokenIn,
       tokenOut,
-      costCny: calcCostCny(tokenIn, tokenOut, model),
+      costCny: calcCostCny(tokenIn, tokenOut, model, cacheUsage),
       tookMs: Date.now() - start,
       model,
+      ...(cacheReadTokens > 0 ? { cacheReadTokens } : {}),
+      ...(cacheWriteTokens > 0 ? { cacheWriteTokens } : {}),
     };
     return result;
   } catch (err) {
@@ -438,12 +500,14 @@ export async function streamChatCompletion(
       model,
       tokenIn,
       tokenOut,
-      costCny: calcCostCny(tokenIn, tokenOut, model),
+      costCny: calcCostCny(tokenIn, tokenOut, model, cacheUsage),
       tookMs: Date.now() - start,
       status,
       errCode,
       userId: opts.userId,
       novelId: opts.novelId,
+      ...(cacheReadTokens > 0 ? { cacheReadTokens } : {}),
+      ...(cacheWriteTokens > 0 ? { cacheWriteTokens } : {}),
     });
   }
 }
@@ -502,7 +566,7 @@ export async function chatCompletion(
       return result;
     }
 
-    const config = await resolveModelConfig({ model: opts.model });
+    const config = await resolveModelConfig({ model: opts.model, agent: opts.agent });
     model = config.model;
     const apiKey = config.apiKey;
     const baseUrl = config.baseUrl;
@@ -563,6 +627,13 @@ export async function chatCompletion(
     const data = (await response.json()) as DeepSeekResponse & AnthropicResponse;
     const tokenIn = anthropic ? data.usage?.input_tokens ?? 0 : data.usage?.prompt_tokens ?? 0;
     const tokenOut = anthropic ? data.usage?.output_tokens ?? 0 : data.usage?.completion_tokens ?? 0;
+    const cacheReadTokens = anthropic
+      ? data.usage?.cache_read_input_tokens ?? 0
+      : data.usage?.prompt_tokens_details?.cached_tokens ?? 0;
+    const cacheWriteTokens = anthropic ? data.usage?.cache_creation_input_tokens ?? 0 : 0;
+    const cacheUsage: CacheTokenUsage | undefined = cacheReadTokens > 0 || cacheWriteTokens > 0
+      ? { readTokens: cacheReadTokens, writeTokens: cacheWriteTokens, readIncludedInInput: !anthropic }
+      : undefined;
 
     result = {
       content: anthropic
@@ -570,9 +641,11 @@ export async function chatCompletion(
         : data.choices?.[0]?.message?.content ?? "",
       tokenIn,
       tokenOut,
-      costCny: calcCostCny(tokenIn, tokenOut, model),
+      costCny: calcCostCny(tokenIn, tokenOut, model, cacheUsage),
       tookMs: Date.now() - start,
       model,
+      ...(cacheReadTokens > 0 ? { cacheReadTokens } : {}),
+      ...(cacheWriteTokens > 0 ? { cacheWriteTokens } : {}),
     };
     return result;
   } catch (err) {
@@ -599,6 +672,8 @@ export async function chatCompletion(
       errCode,
       userId: opts.userId,
       novelId: opts.novelId,
+      ...(result?.cacheReadTokens ? { cacheReadTokens: result.cacheReadTokens } : {}),
+      ...(result?.cacheWriteTokens ? { cacheWriteTokens: result.cacheWriteTokens } : {}),
     });
   }
 }

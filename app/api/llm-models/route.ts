@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { adminGuardResponse } from "@/lib/auth/admin";
 import { LlmModelInputSchema } from "@/lib/validation/llmModel";
 import { encryptApiKey, maskApiKey } from "@/lib/llm/encryption";
+import { invalidateModelConfigCache } from "@/lib/llm/client";
 import { getCurrentUser } from "@/lib/auth/session";
 import { recordAdminAudit } from "@/lib/admin/audit";
 
@@ -66,6 +67,7 @@ export async function POST(request: Request) {
       is_enabled: is_enabled ?? true,
     },
   });
+  invalidateModelConfigCache();
   const actor = await getCurrentUser();
   await recordAdminAudit({
     actorUserId: actor?.id ?? null,

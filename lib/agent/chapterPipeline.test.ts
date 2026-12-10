@@ -175,4 +175,58 @@ describe("runChapterPipeline", () => {
     expect(result.revisedRounds).toBe(0); expect(result.criticIssues[0].severity).toBe("critical");
   });
 
+  it("routes critic calls to criticModel when provided while keeping writer on model", async () => {
+    const { runChapterPipeline } = await import("./chapterPipeline");
+    chatCompletionWithRetry.mockImplementation(async (opts: { agent?: string }) =>
+      mockResult(opts.agent === "critic" ? JSON.stringify({ consistent: true }) : "正文内容。"),
+    );
+
+    await runChapterPipeline({
+      ...baseInput,
+      model: "writer-strong",
+      criticModel: "critic-fast",
+    });
+
+    const writerCall = chatCompletionWithRetry.mock.calls.find(([call]) => call.agent === "writer")?.[0];
+    const criticCall = chatCompletionWithRetry.mock.calls.find(([call]) => call.agent === "critic")?.[0];
+    expect(writerCall?.model).toBe("writer-strong");
+    expect(criticCall?.model).toBe("critic-fast");
+  });
+
+  it("runs targeted macro revision followed by a fail-closed critic pass", async () => {
+    const { reviseChapterForMacroFeedback } = await import("./chapterPipeline");
+    chatCompletionWithRetry
+      .mockResolvedValueOnce(mockResult("沈言直接撕开木牌夹层，当场揭露孙奉私通外宗。"))
+      .mockResolvedValueOnce(mockResult(JSON.stringify({ consistent: true, issues: [] })));
+
+    const result = await reviseChapterForMacroFeedback({
+      ...baseInput,
+      model: "writer-pro",
+      criticModel: "critic-mid",
+      title: "第1章",
+      content: "沈言只是摸了摸木牌又收进袖口。",
+      macroFeedback: {
+        macroScore: 3.3,
+        threshold: 5,
+        summary: "再度收好线索，局面停滞。",
+        weakDimensions: [{ key: "situation_change", score: 3, evidence: "摸了摸木牌又收进袖口" }],
+        openExpectations: [{ title: "黑色木牌", kind: "线索", ageChapters: 4, status: "open" }],
+      },
+    });
+
+    expect(result.content).toContain("撕开木牌夹层");
+    expect(result.revisedRounds).toBe(1);
+    expect(result.criticIssues).toEqual([]);
+    expect(chatCompletionWithRetry).toHaveBeenCalledTimes(2);
+    expect(chatCompletionWithRetry.mock.calls[0][0]).toMatchObject({
+      route: "/agent/chapter-pipeline/macro-revise",
+      agent: "writer",
+      model: "writer-pro",
+    });
+    expect(chatCompletionWithRetry.mock.calls[1][0]).toMatchObject({
+      agent: "critic",
+      model: "critic-mid",
+    });
+  });
+
 });

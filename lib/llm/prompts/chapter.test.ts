@@ -543,4 +543,24 @@ describe("buildChapterPrompt mentor and protagonist constraints (G2)", () => {
     expect(system).toContain("已建立的经验与资源");
     expect(system).toContain("主角的成功必须体现其自身判断");
   });
+
+  it("keeps the system prompt prefix identical across chapters for prefix caching", () => {
+    const sys2 = buildChapterPrompt({
+      context: makeContext({ outline: { chapterIndex: 2, title: "第2章", summary: "推进冲突" } }),
+      profile,
+    })[0].content;
+    const sys3 = buildChapterPrompt({
+      context: makeContext({ outline: { chapterIndex: 3, title: "第3章", summary: "新危机" } }),
+      profile,
+    })[0].content;
+    expect(sys2).toBe(sys3);
+
+    const sysWithOverused = buildChapterPrompt({
+      context: makeContext({ outline: { chapterIndex: 4, title: "第4章", summary: "反击" } }),
+      profile,
+      overusedPhrases: [{ phrase: "三下一停", count: 4, chapters: 3 }],
+    })[0].content;
+    expect(sysWithOverused.startsWith(sys2)).toBe(true);
+    expect(sysWithOverused).toContain("三下一停");
+  });
 });

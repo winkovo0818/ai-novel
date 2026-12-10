@@ -9,6 +9,7 @@ beforeEach(() => { vi.resetAllMocks(); m.candidates.mockResolvedValue([{ id: "r"
 describe("generation chain reconciliation", () => {
   it("identifies chapters and planning horizons independently", () => {
     expect(generationJobWhere(row()).AND).toContainEqual({ payload: { path: ["chapter_index"], equals: 9 } });
+    expect(generationJobWhere(row()).type).toEqual({ in: ["generate_chapter", "backfill_state"] });
     expect(generationJobWhere(row({ status: "planning" })).AND).toContainEqual({ payload: { path: ["target_chapters"], equals: 18 } });
   });
   it.each(["running", "planning"])("recreates a missing %s successor", async status => {

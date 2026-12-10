@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const findUniqueChapter = vi.fn();
+const findUniqueNovel = vi.fn();
 const upsertSummary = vi.fn();
 const updateChapter = vi.fn();
 const $transaction = vi.fn();
 const chatCompletion = vi.fn();
 const indexChapter = vi.fn();
 const refreshSummaries = vi.fn();
+const scoreJudgeAttempt = vi.fn();
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    novel: { findUnique: findUniqueNovel },
     chapterDraft: { findUnique: findUniqueChapter, updateMany: updateChapter },
     chapterSummary: { upsert: upsertSummary },
     $transaction,
@@ -27,6 +30,10 @@ vi.mock("@/lib/agent/chunking", () => ({
 
 vi.mock("@/lib/agent/summaries", () => ({
   refreshSummaries,
+}));
+
+vi.mock("@/lib/evals/judgeSnapshot", () => ({
+  scoreJudgeAttempt,
 }));
 
 // We re-import inside each test so the registerHandler() side-effect runs
@@ -200,6 +207,91 @@ describe("refresh_summaries handler", () => {
     const handler = handlerRegistry.get("refresh_summaries")!;
     await expect(handler({})).rejects.toThrow(/Invalid refresh_summaries payload/);
     expect(refreshSummaries).not.toHaveBeenCalled();
+  });
+});
+
+describe("judge_chapter handler", () => {
+  it("loads the novel bible and delegates to scoreJudgeAttempt", async () => {
+    await loadModule();
+    findUniqueNovel.mockResolvedValue({
+      id: "n-1",
+      user_id: "u-1",
+      deleted_at: null,
+      bible: {
+        content: {
+          meta: { suggested_title: "逆魂纪", alternative_titles: ["逆魂", "魂纪", "纪逆"] },
+          characters: [
+            { role: "protagonist", name: "沈言", age: 18, appearance: "清瘦", personality: "隐忍", catchphrase: "活", abilities: ["剑"], goals: "查案", motivation: "复仇", secrets: ["秘密1"], relations: [] },
+            { role: "mentor", name: "剑魂", age: 99, appearance: "烟", personality: "老", catchphrase: "归", abilities: ["魂"], goals: "存", motivation: "存", secrets: ["秘密2"], relations: [] },
+            { role: "antagonist", name: "蒋阶", age: 40, appearance: "冷", personality: "狠", catchphrase: "棋", abilities: ["阵"], goals: "夺", motivation: "欲", secrets: ["秘密3"], relations: [] },
+          ],
+          world: {
+            setting_summary: "九州仙门衰微，剑魂认主不可逆的世界观设定概要足够长。".repeat(3),
+            factions: [
+              { name: "柴饦峰", alignment: "中立", role: "杂役" },
+              { name: "黑铁会", alignment: "邪恶", role: "反派" },
+            ],
+            rules: ["剑魂认主不可逆", "不可违背宗规"],
+            geography: ["柴饦峰", "后山"],
+          },
+          outline: {
+            volume_1: {
+              name: "第一卷",
+              theme: "觉醒",
+              chapter_count_estimate: 8,
+              chapters: Array.from({ length: 8 }, (_, i) => ({
+                index: i + 1,
+                title: `第${i + 1}章`,
+                summary: `第${i + 1}章梗概：主角进入柴房开启修炼并发现旧物线索，推进核心冲突。`,
+              })),
+            },
+          },
+          first_chapter_beats: Array.from({ length: 5 }, (_, i) => ({
+            beat: i + 1,
+            scene: `火房场景${i + 1}`,
+            purpose: `开篇目的${i + 1}`,
+          })),
+        },
+      },
+    });
+    scoreJudgeAttempt.mockResolvedValue({
+      verdict: { scores: [], summary: "推进扎实", confidence: "high" },
+      macro: 7.3,
+      comparable: 82,
+      wouldBlock: false,
+    });
+
+    const handler = handlerRegistry.get("judge_chapter")!;
+    await handler({
+      novel_id: "n-1",
+      run_id: "r-1",
+      chapter_index: 1,
+      mode: "shadow",
+      quality_floor: 85,
+      heuristic_pct: 82,
+      gate_pass: true,
+      macro_threshold: 5,
+      window: [{ chapterIndex: 1, title: "第一章", content: "正文内容。" }],
+      open_expectations: [{ title: "黑牌", kind: "线索", ageChapters: 2, status: "open" }],
+    });
+
+    expect(scoreJudgeAttempt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        novelId: "n-1",
+        runId: "r-1",
+        chapterIndex: 1,
+        mode: "shadow",
+        heuristicPct: 82,
+        gatePass: true,
+        macroThreshold: 5,
+      }),
+    );
+  });
+
+  it("rejects malformed judge_chapter payloads", async () => {
+    await loadModule();
+    const handler = handlerRegistry.get("judge_chapter")!;
+    await expect(handler({ novel_id: "n-1" })).rejects.toThrow(/Invalid judge_chapter payload/);
   });
 });
 

@@ -7,6 +7,7 @@ import { chatCompletionWithRetry } from "@/lib/llm/client";
 import { buildCriticPrompt } from "@/lib/llm/prompts/critic";
 import { getGenerationPolicy } from "@/lib/llm/generationPolicy";
 import { buildChapterContext } from "@/lib/agent/chapterContext";
+import { recentChaptersInclude } from "@/lib/agent/chapterContextQuery";
 import { retrieveMemories } from "@/lib/agent/retrieval";
 import { BibleDraftSchema, NovelProfileSchema } from "@/lib/validation/schemas";
 import { getRequiredUserId } from "@/lib/auth/session";
@@ -30,7 +31,7 @@ export async function POST(request: Request, context: RouteContext) {
     where: { id },
     include: {
       bible: true,
-      chapters: { orderBy: { chapter_index: "asc" }, include: { summary: true } },
+      chapters: recentChaptersInclude(body.chapter_index),
     },
   });
 

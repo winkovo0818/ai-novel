@@ -1,7 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getRun, markNeedsReview } from "@/lib/agent/generationRun";
-import { generationPolicy } from "@/lib/agent/generationPolicy";
+import { DEFAULT_JUDGE_MACRO_THRESHOLD, generationPolicy } from "@/lib/agent/generationPolicy";
+import { collectOpenExpectations, type RecentJudgeFeedback } from "@/lib/agent/openExpectations";
 import { planOutline } from "@/lib/agent/planOutline";
 import { withLlmCallContext } from "@/lib/llm/callContext";
 import { BibleDraftSchema, NovelProfileSchema, getAllChapters } from "@/lib/validation/schemas";
@@ -10,6 +11,7 @@ import { ensureVolumeArc } from "@/lib/agent/volumePlanStore";
 import type { VolumeArc } from "@/lib/agent/volumePlan";
 import { generationCallContext } from "@/lib/agent/generationExecution";
 import { generationBudgetPause } from "@/lib/agent/generationBudget";
+import { resolveRunAgentModel } from "@/lib/llm/modelRouting";
 import type { JobExecution } from "./execution";
 
 export async function handlePlanOutline(payload: Prisma.JsonValue, execution?: JobExecution) {
@@ -31,6 +33,7 @@ export async function handlePlanOutline(payload: Prisma.JsonValue, execution?: J
   const bible = BibleDraftSchema.parse(novel.bible.content);
   const profile = NovelProfileSchema.parse(novel.profile);
   const policy = generationPolicy(run.config);
+  const plannerModel = resolveRunAgentModel(policy, "planner");
   const covered = getAllChapters(bible).length;
   const batchTarget = Math.min(target_chapters, covered + policy.planning_window);
   // 规划读取 current+1：readStoryMemory 按 valid_from <= atChapter 过滤，规划的是
@@ -43,17 +46,41 @@ export async function handlePlanOutline(payload: Prisma.JsonValue, execution?: J
     return;
   }
   const planningBible = { ...bible, story_state: memory.state };
+  const macroThreshold = policy.judge_macro_threshold ?? DEFAULT_JUDGE_MACRO_THRESHOLD;
+  const openExpectations = collectOpenExpectations(memory.state, run.current_chapter + 1, { minAge: 3, limit: 5 });
+  let recentJudgeFeedback: RecentJudgeFeedback[] = [];
+  if (policy.judge_mode !== "off") {
+    try {
+      const lowSnapshots = await prisma.judgeSnapshot?.findMany({
+        where: { novel_id, status: "ok", macro_score: { lt: macroThreshold } },
+        orderBy: { chapter_index: "desc" },
+        take: 3,
+        select: { chapter_index: true, macro_score: true, verdict: true },
+      });
+      recentJudgeFeedback = (lowSnapshots ?? []).flatMap((snap) => {
+        const verdictObj = snap.verdict as { summary?: unknown } | null;
+        const summary = typeof verdictObj?.summary === "string" ? verdictObj.summary.trim() : "";
+        return typeof snap.macro_score === "number" && summary
+          ? [{ chapterIndex: snap.chapter_index, macroScore: snap.macro_score, summary }]
+          : [];
+      });
+    } catch {
+      // Diagnostic feedback is best-effort; never block outline planning on snapshot read errors.
+    }
+  }
   const arcs: VolumeArc[] = [];
   const planned = await withLlmCallContext(generationCallContext({ runId: run_id, novelId: novel_id, userId: run.user_id, phase: "planning", execution }), async () => {
     for (let chapter = run.current_chapter + 1; chapter <= Math.max(batchTarget, run.current_chapter + 1);) {
       const arc = await ensureVolumeArc({ novelId: novel_id, runId: run_id, bible: planningBible, bibleUpdatedAt: novel.bible!.updated_at,
-        currentChapter: run.current_chapter, chapter, total: target_chapters, continuous: policy.continuous, model: policy.model }, execution);
+        currentChapter: run.current_chapter, chapter, total: target_chapters, continuous: policy.continuous, model: plannerModel }, execution);
       arcs.push(arc); chapter = arc.end_chapter + 1;
     }
     const recentOutline = await prisma.novelOutlineChapter.findMany({ where: { novel_id, chapter_index: { lte: covered } }, orderBy: { chapter_index: "desc" }, take: 20 });
     const recentProgress = await readRecentStoryProgress(novel_id, run.current_chapter);
     return planOutline({ novelId: novel_id, bible, profile, targetChapters: batchTarget, storyState: memory.state,
-      recentOutline: recentOutline.reverse(), recentProgress, volumePlans: arcs, continuous: policy.continuous, finalChapter: target_chapters, model: policy.model });
+      recentOutline: recentOutline.reverse(), recentProgress, volumePlans: arcs, continuous: policy.continuous, finalChapter: target_chapters, model: plannerModel,
+      ...(openExpectations.length > 0 ? { openExpectations } : {}),
+      ...(recentJudgeFeedback.length > 0 ? { recentJudgeFeedback } : {}) });
   });
   await prisma.$transaction(async tx => {
     await execution?.assertActive(tx);

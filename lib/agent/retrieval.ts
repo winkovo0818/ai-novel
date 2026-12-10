@@ -1,21 +1,35 @@
 import { JobDeferredError } from "@/lib/jobs/deferred";
-// RAG memory retrieval with pgvector.
+// RAG memory retrieval with pgvector + pg_trgm hybrid recall.
 //
 // Strategy:
-//   1. Query expansion: embed 3 complementary queries (main, characters, theme)
-//      and merge results with score summation for duplicates.
-//   2. Time decay: boost chunks from nearby chapters via smooth exponential decay
-//      so recent context outweighs distant early-chapter facts.
-//   3. Keyword pre-filter as tiebreaker when hybrid quality matters.
+//   1. Dynamic query expansion: embed 3 chapter-scoped complementary queries
+//      (beat/protagonist, active threads & aging open expectations, recent ending &
+//      beat-mentioned entities), falling back to static cast/world queries when empty.
+//   2. DB-side hybrid fusion: run pg_trgm / ILIKE lexical recall in PostgreSQL and
+//      combine cross-channel hits via bounded RRF bonus while preserving max-similarity
+//      dedup across vector queries (anti-inflation).
+//   3. Time decay + reader feedback: boost nearby chapters with smooth decay and
+//      apply helpful/irrelevant feedback multipliers.
 
 import { prisma } from "@/lib/db";
 import { createEmbeddings } from "@/lib/llm/embeddings";
 import { getLlmMockScenario, isLlmMockEnabled } from "@/lib/llm/mock";
-import type { BibleDraft } from "@/lib/validation/schemas";
+import type { BibleDraft, StoryStateV1 } from "@/lib/validation/schemas";
 import type { RetrievalResult } from "@/lib/agent/contracts";
-import { errorMessage, logError } from "@/lib/observability/logger";
+import type { VolumeArc } from "@/lib/agent/volumePlan";
+import { collectOpenExpectations } from "@/lib/agent/openExpectations";
+import { errorMessage, logError, logWarn } from "@/lib/observability/logger";
 
 export type { RetrievalStatus } from "@/lib/agent/contracts";
+
+export interface RetrieveMemoriesOptions {
+  volumeArc?: VolumeArc;
+  storyState?: StoryStateV1;
+  recentEndingExcerpt?: string;
+  enableLexicalSearch?: boolean;
+}
+
+type RetrievalChannel = "vector" | "lexical";
 
 interface ScoredChunk {
   id: string;
@@ -27,9 +41,150 @@ interface ScoredChunk {
   importance: number;
   chunkType: string;
   matchedKeywords: string[];
+  lexicalScore?: number;
+  channels: RetrievalChannel[];
 }
 
-function buildQueryKeywords(bible: BibleDraft, chapterIndex: number): string[] {
+interface LexicalHit {
+  id: string;
+  source: string;
+  text: string;
+  chapterIndex: number;
+  importance: number;
+  chunkType: string;
+  lexicalScore: number;
+}
+
+const MAX_DYNAMIC_QUERY_CHARS = 420;
+const RRF_K = 60;
+const MAX_HYBRID_BONUS = 0.15;
+
+function findAllOutlineChapters(bible: BibleDraft) {
+  return [
+    ...bible.outline.volume_1.chapters,
+    ...(bible.outline.volumes?.flatMap((v) => v.chapters) ?? []),
+  ];
+}
+
+function isRetrievalLexicalEnabled(options?: RetrieveMemoriesOptions): boolean {
+  if (options?.enableLexicalSearch !== undefined) return options.enableLexicalSearch;
+  const raw = process.env.RETRIEVAL_USE_LEXICAL?.trim().toLowerCase();
+  return raw !== "0" && raw !== "false";
+}
+
+function truncateQuery(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.length <= MAX_DYNAMIC_QUERY_CHARS
+    ? trimmed
+    : trimmed.slice(0, MAX_DYNAMIC_QUERY_CHARS);
+}
+
+/**
+ * Build 3 chapter-scoped complementary queries (plus lexical keywords for DB
+ * trigram/ILIKE matching), falling back to static cast/world queries when
+ * dynamic story signals are unavailable (e.g., Chapter 1).
+ */
+export function buildRetrievalQueries(
+  bible: BibleDraft,
+  chapterIndex: number,
+  options?: RetrieveMemoriesOptions,
+): { queryTexts: string[]; lexicalKeywords: string[] } {
+  const protagonist = bible.characters.find((c) => c.role === "protagonist");
+  const current = findAllOutlineChapters(bible).find((c) => c.index === chapterIndex);
+  const storyState = options?.storyState ?? bible.story_state;
+
+  const queryTexts: string[] = [];
+
+  // Query 1: Current chapter outline + protagonist
+  const mainParts: string[] = [];
+  if (current) {
+    mainParts.push(current.title, current.summary ?? "");
+  }
+  if (protagonist) {
+    mainParts.push(protagonist.name, protagonist.personality, protagonist.motivation);
+  }
+  const mainText = mainParts.join(" ").trim();
+  if (mainText) queryTexts.push(mainText);
+
+  // Query 2: Dynamic active threads & aging open expectations (fallback: all character names)
+  const threadTargets = (options?.volumeArc?.plan.thread_targets ?? [])
+    .map((t) => t.title.trim())
+    .filter(Boolean);
+  const openExpectations = collectOpenExpectations(storyState, chapterIndex, {
+    minAge: 1,
+    limit: 5,
+  })
+    .map((entry) => entry.title.trim())
+    .filter(Boolean);
+  const dynamicThreads = [...new Set([...threadTargets, ...openExpectations])].slice(0, 6);
+  const threadParts = [...dynamicThreads];
+  if (threadParts.length > 0 && threadParts.length < 3) {
+    const arcAnchor = options?.volumeArc?.plan.turning_point?.slice(0, 120)
+      ?? options?.volumeArc?.plan.central_conflict?.slice(0, 120);
+    if (arcAnchor) threadParts.push(arcAnchor);
+  }
+  const threadQuery = threadParts.length > 0
+    ? truncateQuery(threadParts.join(" "))
+    : bible.characters.map((c) => c.name).join(" ").trim();
+  if (threadQuery) queryTexts.push(threadQuery);
+
+  // Query 3: Dynamic continuity ending + beat-mentioned entities (fallback: world setting + rules)
+  const ending = options?.recentEndingExcerpt?.trim().slice(-280) ?? "";
+  const beatContext = [current?.title ?? "", current?.summary ?? "", ending].join(" ");
+  const entityCandidates = [
+    ...bible.characters.map((c) => c.name),
+    ...bible.world.factions.map((f) => f.name),
+    ...bible.world.geography,
+  ].map((name) => name.trim()).filter(Boolean);
+  const mentionedEntities = [...new Set(
+    entityCandidates
+      .filter((name) => name.length >= 2 && beatContext.includes(name)),
+  )].slice(0, 8);
+
+  let continuityQuery = "";
+  if (ending) {
+    continuityQuery = truncateQuery([...mentionedEntities, ending].join(" "));
+  } else if (mentionedEntities.length >= 2) {
+    continuityQuery = truncateQuery([...mentionedEntities, bible.world.setting_summary].join(" "));
+  } else {
+    continuityQuery = [bible.world.setting_summary, ...bible.world.rules].join(" ").trim();
+  }
+  if (continuityQuery) queryTexts.push(continuityQuery);
+
+  const uniqueQueries = [...new Set(queryTexts.map((q) => q.trim()).filter(Boolean))];
+
+  // Lexical keywords prioritize chapter-specific signals before broad cast/world fallback.
+  const prioritizedKeywords = [
+    current?.title ?? "",
+    ...dynamicThreads,
+    ...mentionedEntities,
+  ]
+    .map((k) => k.trim())
+    .filter((k) => k.length >= 2);
+  const fallbackKeywords = [
+    protagonist?.name ?? "",
+    ...bible.characters.map((c) => c.name),
+    ...bible.world.factions.map((f) => f.name),
+  ]
+    .map((k) => k.trim())
+    .filter((k) => k.length >= 2);
+
+  const lexicalKeywords = [...new Set(prioritizedKeywords)].slice(0, 10);
+  if (lexicalKeywords.length < 2) {
+    for (const kw of fallbackKeywords) {
+      if (!lexicalKeywords.includes(kw)) lexicalKeywords.push(kw);
+      if (lexicalKeywords.length >= 10) break;
+    }
+  }
+
+  return { queryTexts: uniqueQueries, lexicalKeywords };
+}
+
+function buildQueryKeywords(
+  bible: BibleDraft,
+  chapterIndex: number,
+  options?: RetrieveMemoriesOptions,
+): string[] {
   const keywords: string[] = [];
   const protagonist = bible.characters.find((c) => c.role === "protagonist");
   if (protagonist) keywords.push(protagonist.name);
@@ -37,12 +192,16 @@ function buildQueryKeywords(bible: BibleDraft, chapterIndex: number): string[] {
   bible.world.factions.forEach((f) => keywords.push(f.name));
   keywords.push(...bible.world.geography);
 
-  const allChapters = [
-    ...bible.outline.volume_1.chapters,
-    ...(bible.outline.volumes?.flatMap((v) => v.chapters) ?? []),
-  ];
-  const current = allChapters.find((c) => c.index === chapterIndex);
+  const current = findAllOutlineChapters(bible).find((c) => c.index === chapterIndex);
   if (current) keywords.push(current.title);
+
+  const storyState = options?.storyState ?? bible.story_state;
+  for (const target of options?.volumeArc?.plan.thread_targets ?? []) {
+    if (target.title.trim().length >= 2) keywords.push(target.title.trim());
+  }
+  for (const exp of collectOpenExpectations(storyState, chapterIndex, { minAge: 1, limit: 5 })) {
+    if (exp.title.trim().length >= 2) keywords.push(exp.title.trim());
+  }
 
   return [...new Set(keywords)];
 }
@@ -115,7 +274,76 @@ async function singleSearch(
     importance: row.importance ?? 1,
     chunkType: row.chunk_type,
     matchedKeywords: [],
+    channels: ["vector"],
   }));
+}
+
+function escapeIlikePattern(term: string): string {
+  return term.replace(/[\\%_]/g, "\\$&");
+}
+
+/**
+ * DB-side lexical & trigram candidate search accelerated by `MemoryChunk_text_trgm_idx`.
+ * Fail-open: returns [] when lexical extension is unavailable so vector recall stays intact.
+ */
+async function lexicalSearch(
+  novelId: string,
+  lexicalKeywords: string[],
+  limit: number,
+  chapterIndex: number,
+): Promise<LexicalHit[]> {
+  if (lexicalKeywords.length === 0) return [];
+  const ilikePatterns = lexicalKeywords.map((kw) => `%${escapeIlikePattern(kw)}%`);
+  const lexicalQuery = lexicalKeywords.slice(0, 6).join(" ").slice(0, 200);
+  try {
+    const rows = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        text: string;
+        chunk_type: string;
+        chapter_id: string | null;
+        importance: number | null;
+        chapter_index: number | null;
+        lexical_score: number;
+      }>
+    >`
+      SELECT mc.id, mc.text, mc.chunk_type, mc.chapter_id, mc.importance,
+        cd.chapter_index,
+        GREATEST(
+          COALESCE(word_similarity(${lexicalQuery}, mc.text), 0),
+          CASE WHEN mc.text ILIKE ANY(${ilikePatterns}::text[]) THEN 0.55 ELSE 0.0 END
+        ) AS lexical_score
+      FROM "MemoryChunk" mc
+      LEFT JOIN "ChapterDraft" cd ON mc.chapter_id = cd.id
+      WHERE mc.novel_id = ${novelId}
+        AND (mc.chapter_id IS NULL OR cd.chapter_index < ${chapterIndex})
+        AND (
+          mc.text ILIKE ANY(${ilikePatterns}::text[])
+          OR ${lexicalQuery} <% mc.text
+        )
+      ORDER BY lexical_score DESC, mc.importance DESC
+      LIMIT ${limit}
+    `;
+    return rows
+      .filter((row) => typeof row.lexical_score === "number" && Number.isFinite(row.lexical_score) && row.lexical_score > 0)
+      .map((row) => ({
+        id: row.id,
+        source: row.chapter_id ? "chapter:" + row.chapter_id : "novel",
+        text: row.text,
+        chapterIndex: row.chapter_index ?? 0,
+        importance: row.importance ?? 1,
+        chunkType: row.chunk_type,
+        lexicalScore: Math.min(1, Math.max(0, row.lexical_score)),
+      }));
+  } catch (err) {
+    if (err instanceof JobDeferredError) throw err;
+    logWarn("retrieval.lexical_search_failed", {
+      novel_id: novelId,
+      chapter_index: chapterIndex,
+      error: errorMessage(err),
+    });
+    return [];
+  }
 }
 
 async function markRetrievedChunksUsed(chunkIds: string[]): Promise<void> {
@@ -193,6 +421,7 @@ export async function retrieveMemories(
   bible: BibleDraft,
   chapterIndex: number,
   topK = 5,
+  options?: RetrieveMemoriesOptions,
 ): Promise<RetrievalResult> {
   if (isLlmMockEnabled() && getLlmMockScenario() === "retrieval-error") {
     const message = "Mock retrieval failure requested by LLM_MOCK_SCENARIO.";
@@ -206,35 +435,10 @@ export async function retrieveMemories(
 
   try {
     const protagonist = bible.characters.find((c) => c.role === "protagonist");
-    const allChapters = [
-      ...bible.outline.volume_1.chapters,
-      ...(bible.outline.volumes?.flatMap((v) => v.chapters) ?? []),
-    ];
-    const current = allChapters.find((c) => c.index === chapterIndex);
+    const current = findAllOutlineChapters(bible).find((c) => c.index === chapterIndex);
 
-    // --- 1. Build 3 complementary queries for expansion ---
-    const queryTexts: string[] = [];
-
-    // Main query: chapter outline + protagonist
-    const mainParts: string[] = [];
-    if (current) {
-      mainParts.push(current.title, current.summary ?? "");
-    }
-    if (protagonist) {
-      mainParts.push(protagonist.name, protagonist.personality, protagonist.motivation);
-    }
-    const mainText = mainParts.join(" ").trim();
-    if (mainText) queryTexts.push(mainText);
-
-    // Character query: all character names
-    const charNames = bible.characters.map((c) => c.name).join(" ");
-    if (charNames.trim()) queryTexts.push(charNames);
-
-    // Theme query: world setting + rules
-    const themeParts: string[] = [bible.world.setting_summary];
-    themeParts.push(...bible.world.rules);
-    const themeText = themeParts.join(" ").trim();
-    if (themeText) queryTexts.push(themeText);
+    // --- 1. Build dynamic complementary queries + lexical keywords ---
+    const { queryTexts, lexicalKeywords } = buildRetrievalQueries(bible, chapterIndex, options);
 
     if (queryTexts.length === 0) {
       return { status: "empty", memories: [], explanation: { queryTexts: [], keywordFilters: [] } };
@@ -242,24 +446,25 @@ export async function retrieveMemories(
 
     // --- 2. Batch-embed all queries in one API call ---
     const embeddings = await createEmbeddings(queryTexts);
-    const keywords = buildQueryKeywords(bible, chapterIndex);
+    const keywords = buildQueryKeywords(bible, chapterIndex, options);
     const retrievalExplanation = { queryTexts, keywordFilters: keywords };
     const candidateLimit = Math.max(topK * 3, 15);
 
-    // --- 3. Run searches in parallel, then merge ---
+    // --- 3. Run vector searches first, then optional DB lexical recall ---
     const allHits = await Promise.all(
       embeddings.map((emb) => singleSearch(emb, novelId, candidateLimit, chapterIndex)),
     );
+    const lexicalHits = isRetrievalLexicalEnabled(options)
+      ? await lexicalSearch(novelId, lexicalKeywords, candidateLimit, chapterIndex)
+      : [];
 
-    // Merge: deduplicate by text prefix, sum scores
+    // Merge vector queries by max similarity (prevents multi-query inflation).
     const merged = new Map<string, ScoredChunk>();
     for (const hits of allHits) {
       for (const hit of hits) {
         const key = hit.text.slice(0, 100);
         const existing = merged.get(key);
         if (existing) {
-          // 取最高相似度而非累加：多路查询都会沾边的“泛泛内容”（如主角名高频的早期场景）
-          // 不应因被多路命中而排名虚高，压过单路高分的相关 chunk（RRF 的简化版）。
           existing.score = Math.max(existing.score, hit.score);
           existing.matchedKeywords = [
             ...new Set([...existing.matchedKeywords, ...matchingKeywords(hit.text, keywords)]),
@@ -271,8 +476,47 @@ export async function retrieveMemories(
             existing.chapterIndex = hit.chapterIndex;
           }
         } else {
-          merged.set(key, { ...hit, matchedKeywords: matchingKeywords(hit.text, keywords) });
+          merged.set(key, {
+            ...hit,
+            channels: [...hit.channels],
+            matchedKeywords: matchingKeywords(hit.text, keywords),
+          });
         }
+      }
+    }
+
+    // Fuse lexical candidates via bounded cross-channel RRF bonus.
+    for (let idx = 0; idx < lexicalHits.length; idx += 1) {
+      const hit = lexicalHits[idx];
+      const key = hit.text.slice(0, 100);
+      const lexicalRank = idx + 1;
+      const existing = merged.get(key);
+      if (existing) {
+        const bonus = Math.min(MAX_HYBRID_BONUS, (1 / (RRF_K + lexicalRank)) * 9);
+        existing.score = Math.min(1, existing.score + bonus);
+        existing.lexicalScore = Math.max(existing.lexicalScore ?? 0, hit.lexicalScore);
+        if (!existing.channels.includes("lexical")) {
+          existing.channels.push("lexical");
+          existing.reason += "\uff0c\u8bcd\u6cd5\u53ec\u56de";
+        }
+        existing.matchedKeywords = [
+          ...new Set([...existing.matchedKeywords, ...matchingKeywords(hit.text, keywords)]),
+        ];
+      } else {
+        const baseScore = Math.min(0.85, Math.max(0.35, hit.lexicalScore));
+        merged.set(key, {
+          id: hit.id,
+          source: hit.source,
+          text: hit.text,
+          reason: "\u7c7b\u578b\uff1a" + hit.chunkType + "\uff0c\u8bcd\u6cd5\u53ec\u56de\uff1a" + (hit.lexicalScore * 100).toFixed(1) + "%",
+          score: baseScore,
+          chapterIndex: hit.chapterIndex,
+          importance: hit.importance,
+          chunkType: hit.chunkType,
+          lexicalScore: hit.lexicalScore,
+          channels: ["lexical"],
+          matchedKeywords: matchingKeywords(hit.text, keywords),
+        });
       }
     }
 
@@ -334,6 +578,8 @@ export async function retrieveMemories(
           feedbackHelpful: fb?.helpful ?? 0,
           feedbackIrrelevant: fb?.irrelevant ?? 0,
           feedbackFactor: fbFactor,
+          ...(row.lexicalScore !== undefined ? { lexicalScore: row.lexicalScore } : {}),
+          retrievalChannels: row.channels,
         },
       };
     });

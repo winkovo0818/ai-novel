@@ -4,7 +4,11 @@ import type { Novel, BibleDraft as BibleRow } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { BibleDraftSchema, getAllChapters } from "@/lib/validation/schemas";
 import { GenerationPolicySchema, generationPolicy, nextPlanningTarget } from "./generationPolicy";
-import { ensureGenerationJob } from "./generationScheduling";
+import { ensureGenerationJob, generationJobWhere } from "./generationScheduling";
+
+export const RetryStateDiffRequestSchema = z.object({
+  max_state_changes: z.number().int().min(5).max(40).optional(),
+});
 
 export class GenerationError extends Error {
   constructor(public code: string, message: string, public status: number) { super(message); }
@@ -53,7 +57,12 @@ export async function startGeneration(novel: Novel & { bible: BibleRow | null },
         ...(config.unlimited_budget ? { unlimited_budget: true } : {}),
         ...(config.stop_after_chapter != null ? { stop_after_chapter: config.stop_after_chapter } : {}),
         ...(config.daily_cost_cap_cny != null ? { daily_cost_cap_cny: config.daily_cost_cap_cny } : {}),
-        ...(config.model ? { model: config.model } : {}) },
+        ...(config.model ? { model: config.model } : {}),
+        ...(config.agent_models && Object.keys(config.agent_models).length > 0 ? { agent_models: config.agent_models } : {}),
+        ...(config.judge_mode !== "shadow" ? { judge_mode: config.judge_mode } : {}),
+        ...(config.judge_macro_threshold != null ? { judge_macro_threshold: config.judge_macro_threshold } : {}),
+        ...(config.judge_max_revisions != null ? { judge_max_revisions: config.judge_max_revisions } : {}),
+        ...(config.judge_async_shadow != null ? { judge_async_shadow: config.judge_async_shadow } : {}) },
     } });
     await tx.backgroundJob.create({ data: { type: "plan_outline", status: "pending", novel_id: id,
       payload: { novel_id: id, run_id: run.id, target_chapters: run.total_chapters } } });
@@ -118,5 +127,88 @@ export async function resumeGeneration(id: string, runId: string, automatic = fa
     await tx.novelGenerationAlert.updateMany({ where: { run_id: runId, resolved_at: null }, data: { resolved_at: now } });
     if (status !== "completed") await ensureGenerationJob(tx, { ...latest, status, current_chapter: current, total_chapters: total });
     return { status, current_chapter: current, total_chapters: total };
+  });
+}
+
+/**
+ * Retry ONLY StateDiff extraction/validation for a chapter whose prose already passed
+ * quality gates (`pause_reason === "state_diff_review"`), without regenerating the draft.
+ */
+export async function retryStateDiffGeneration(
+  id: string,
+  runId: string,
+  opts: { maxStateChanges?: number; now?: Date } = {},
+) {
+  const now = opts.now ?? new Date();
+  return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${id})::bigint)`;
+    const latest = await tx.novelGenerationRun.findUniqueOrThrow({ where: { id: runId } });
+    if (latest.novel_id !== id) return { error: "任务不属于当前作品" };
+    if (latest.status !== "needs_review" || latest.pause_reason !== "state_diff_review") {
+      return { error: "当前任务不处于状态同步待复核状态" };
+    }
+    const budgetPause = generationBudgetPause(latest, now);
+    if (budgetPause) return { error: budgetPause.last_error };
+    const other = await tx.novelGenerationRun.findFirst({
+      where: { novel_id: id, id: { not: runId }, status: { in: ["planning", "running", "paused", "needs_review"] } },
+    });
+    if (other) return { error: "当前作品已有其他活动任务，请先处理该任务" };
+    if (latest.cost_cap_cny != null && latest.cost_cny_spent >= latest.cost_cap_cny) {
+      return { error: "费用已达到上限，请先提高累计预算" };
+    }
+    const chapterIndex = latest.current_chapter + 1;
+    const chapters = await tx.chapterDraft.findMany({
+      where: { novel_id: id, chapter_index: chapterIndex },
+      take: 1,
+    });
+    const draft = chapters[0];
+    if (!draft || draft.status !== "draft" || !draft.content.trim()) {
+      return { error: `第 ${chapterIndex} 章待复核草稿不存在或已变更，请先检查后恢复` };
+    }
+    const inflight = await tx.backgroundJob.findFirst({
+      where: {
+        ...generationJobWhere({ ...latest, status: "running" }),
+        status: { in: ["pending", "running"] },
+      },
+    });
+    if (inflight) return { error: "已有待执行的状态同步或生成任务，请稍候" };
+
+    const locked = await tx.novelGenerationRun.updateMany({
+      where: {
+        id: runId,
+        status: latest.status,
+        updated_at: latest.updated_at,
+        pause_reason: latest.pause_reason,
+      },
+      data: { status: "running", last_error: null, pause_reason: null, resume_after: null, last_progress_at: now },
+    });
+    if (!locked.count) return { error: "任务状态已改变" };
+
+    await tx.backgroundJob.updateMany({
+      where: { novel_id: id, status: "pending", payload: { path: ["run_id"], equals: runId } },
+      data: { available_at: now },
+    });
+    await tx.novelGenerationAlert.updateMany({ where: { run_id: runId, resolved_at: null }, data: { resolved_at: now } });
+    await tx.backgroundJob.create({
+      data: {
+        novel_id: id,
+        type: "backfill_state",
+        status: "pending",
+        priority: 0,
+        payload: {
+          novel_id: id,
+          run_id: runId,
+          chapter_index: chapterIndex,
+          max_state_changes: opts.maxStateChanges ?? 40,
+        },
+      },
+    });
+
+    return {
+      status: "running" as const,
+      chapter_index: chapterIndex,
+      current_chapter: latest.current_chapter,
+      total_chapters: latest.total_chapters,
+    };
   });
 }

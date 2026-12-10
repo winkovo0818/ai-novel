@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import StoryProgressPanel from "./StoryProgressPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -137,11 +138,16 @@ export default function AutoGeneratePanel({ novelId }: Props) {
   }, [run, fetchRun]);
 
   /* ---- actions ---- */
-  const doAction = async (action: "pause" | "cancel" | "resume") => {
+  const doAction = async (action: "pause" | "cancel" | "resume" | "retry-state-diff") => {
     setActing(true);
     try {
-      if (action === "resume") {
-        const res = await fetch(`/api/novels/${novelId}/auto-generate/resume`, { method: "POST" });
+      if (action === "resume" || action === "retry-state-diff") {
+        const res = await fetch(`/api/novels/${novelId}/auto-generate/${action}`, {
+          method: "POST",
+          ...(action === "retry-state-diff"
+            ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) }
+            : {}),
+        });
         const json = await res.json();
         if (!json.ok) throw new Error(json.error?.message ?? "操作失败");
       } else {
@@ -201,6 +207,7 @@ export default function AutoGeneratePanel({ novelId }: Props) {
     run && run.total_chapters > 0 ? Math.min(100, Math.round((run.current_chapter / run.total_chapters) * 100)) : 0;
 
   const meta = run ? STATUS_META[run.status] : null;
+  const isStateDiffReview = Boolean(run && run.status === "needs_review" && run.pause_reason === "state_diff_review");
 
   /* ---- initial loading ---- */
   if (loading) {
@@ -344,8 +351,15 @@ export default function AutoGeneratePanel({ novelId }: Props) {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
                 </svg>
                 <div>
-                  <p className="text-sm font-bold text-orange-800 mb-1">自动挂起 — 需人工介入</p>
+                  <p className="text-sm font-bold text-orange-800 mb-1">
+                    {isStateDiffReview ? "正文已通过质量门 — 仅剧情状态同步待重试" : "自动挂起 — 需人工介入"}
+                  </p>
                   <p className="text-xs text-orange-600 leading-relaxed">{run.last_error}</p>
+                  {isStateDiffReview && (
+                    <p className="text-xs text-orange-700/80 mt-1.5">
+                      第 {run.current_chapter + 1} 章正文已保留为草稿，无需重新写作，可直接重试状态同步或去编辑器微调。
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -390,7 +404,7 @@ export default function AutoGeneratePanel({ novelId }: Props) {
           )}
 
           {/* Action buttons */}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {(isPausable(run.status) || (run.status === "paused" && run.resume_after)) && (
               <button
                 onClick={() => doAction("pause")}
@@ -403,11 +417,28 @@ export default function AutoGeneratePanel({ novelId }: Props) {
                 {acting ? "处理中…" : run.resume_after ? "停止自动唤醒" : "暂停"}
               </button>
             )}
+            {isStateDiffReview && (
+              <>
+                <button
+                  onClick={() => doAction("retry-state-diff")}
+                  disabled={acting}
+                  className="btn-primary gap-2"
+                >
+                  {acting ? "处理中…" : "保留正文并重试状态同步"}
+                </button>
+                <Link
+                  href={`/editor/${novelId}?chapter=${run.current_chapter + 1}`}
+                  className="btn-secondary"
+                >
+                  去编辑器查看第 {run.current_chapter + 1} 章
+                </Link>
+              </>
+            )}
             {isResumable(run.status) && (
               <button
                 onClick={() => doAction("resume")}
                 disabled={acting}
-                className="btn-primary gap-2"
+                className={isStateDiffReview ? "btn-secondary gap-2" : "btn-primary gap-2"}
               >
                 <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />

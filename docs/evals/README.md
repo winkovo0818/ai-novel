@@ -116,3 +116,24 @@ npm run eval:novel-quality:matrix
 ```bash
 LLM_MOCK=1 LLM_MOCK_SCENARIO=stream-moderation-block npm run test:e2e -- tests/e2e/editor-candidate.spec.ts
 ```
+
+## 百章真实连载验收指南（eval:serial）
+
+在完成数据库迁移、按角色模型路由、宏观审稿闭环与 RAG 索引优化后，建议在独立本地数据库执行百章真实长篇验收：
+
+1. **准备独立库与最新迁移**
+   - 配置 `SERIAL_DATABASE_URL`（仅允许 `localhost` / `127.0.0.1`），并在目标库执行迁移（含第 35 号 `BackgroundJob.priority` 与第 36 号 `pg_trgm` / `entity_refs` 索引）：
+     ```bash
+     DATABASE_URL="$SERIAL_DATABASE_URL" DIRECT_URL="$SERIAL_DATABASE_URL" npx prisma migrate deploy
+     npm run eval:serial -- --chapters 100
+     ```
+2. **启动按角色分流 + Judge 闭环 + 告警通知的真实评估**
+   - 可选配置分角色模型（如 `LLM_MODEL_WRITER` / `LLM_MODEL_CRITIC` / `LLM_MODEL_JUDGE` / `LLM_MODEL_STATE_UPDATER` / `LLM_MODEL_SUMMARIZER`）与 `ANTHROPIC_PROMPT_CACHE=1`，以及 `ALERT_WEBHOOK_URL` 接收阻塞提醒：
+     ```bash
+     LLM_MODEL_JUDGE=deepseek-reasoner \
+     npm run eval:serial -- --execute --chapters 100 --cost-cap 30 \
+       --judge-mode enforce --judge-threshold 6 --judge-max-revisions 1
+     ```
+   - 如因 `state_diff_review` 等暂停，可在人工校验后通过 `--resume <run-id>` 或前端「仅重试状态同步」按钮（`POST /api/novels/:id/auto-generate/retry-state-diff`）断点恢复，无需重写已通过的正文。
+3. **核查指标与人工精读**
+   - 检查导出的 `report.json` 与 `novel.md`：关注首通率、Prompt Cache 节省（`cached_input_tokens`）、`judge_snapshots` 宏观趋势、`BibleDraft.content` 体量与 `StoryMemoryRecord` 归档条数是否脱钩，并完成 `review.md` 人工抽检。

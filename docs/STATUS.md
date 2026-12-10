@@ -54,15 +54,17 @@ worker 启动及定期扫描会修复缺失的任务链；重试耗尽标记失�
 |-----------------------------|-------------------------------------------------------------------------------------------------------------|
 | `npm run typecheck`         | ✅ 通过                                                                                                        |
 | `npm run lint` (`eslint .`) | ✅ 0 errors，6 条已有 warning |
-| `npm run test` (Vitest)     | ✅ 通过，**149 files / 1336 tests**（`scripts/docs-check.ts` 在 verify 链路防数字漂移） |
+| `npm run test` (Vitest)     | ✅ 通过，**153 files / 1393 tests**（`scripts/docs-check.ts` 在 verify 链路防数字漂移） |
 | `npm run build`             | ✅ 通过                                                            |
 | `tests/e2e/` (Playwright) | ✅ 13 条通过（12 条产品用例 + 真实登录 setup），含持续连载配置/规划暂停/预算调整/恢复/取消及卷进度展示，生产构建、每例独立账号 |
 | coverage（v8）                | ✅ 已生成报告 + **CI 门禁**（thresholds: lines/statements 68 · functions 93 · branches 83，当前 lines 86.54 / functions 95.29 / branches 85.78）                                                                                  |
-| 代码规模                     | 63 个 API route · 28 个 page.tsx · 34 条 Prisma migration · 30 个 Prisma model                                                                  |
+| 代码规模                     | 63 个 API route · 28 个 page.tsx · 36 条 Prisma migration · 30 个 Prisma model                                                                  |
 
 `.github/workflows/ci.yml` 现有两个 job：`verify`（lint/typecheck/test/build）+ `e2e`（pgvector postgres + LLM_MOCK + playwright + 失败上传 trace）。
 
-> 累计 migration（34 条），关键的近期迁移：
+> 累计 migration（36 条），关键的近期迁移：
+> - `20261210000000_optimize_memory_and_retrieval_indexes` — `StoryMemoryRecord.entity_refs` GIN 索引与 `MemoryChunk.text` `pg_trgm` GIN 索引。
+> - `20261204000000_add_background_job_priority` — `BackgroundJob` 优先级列与队列索引，支撑同书后处理优先与多书并发。
 > - `20261203000000_add_judge_snapshots` — 保存审稿输入、评分和模拟拦截结果。
 > - `20261002000000_add_generation_budget_scheduling` — 任务每日费用、资源等待时间、队列可执行时间及提醒
 > - `20261001000000_add_story_memory_and_volume_plans` — 事实版本、记忆检查点、独立大纲和卷计划

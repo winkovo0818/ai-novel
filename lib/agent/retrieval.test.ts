@@ -19,8 +19,9 @@ vi.mock("@/lib/llm/embeddings", () => ({
   createEmbeddings: mocks.createEmbeddings,
 }));
 
-import type { BibleDraft } from "@/lib/validation/schemas";
-import { retrieveMemories } from "./retrieval";
+import type { BibleDraft, StoryStateV1 } from "@/lib/validation/schemas";
+import type { VolumeArc } from "./volumePlan";
+import { buildRetrievalQueries, retrieveMemories } from "./retrieval";
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -238,6 +239,106 @@ describe("retrieveMemories", () => {
     // Pure similarity order, no feedback query issued.
     expect(result.memories[0].id).toBe("chunk-hi");
     expect(mocks.groupByFeedback).not.toHaveBeenCalled();
+  });
+
+  it("builds dynamic thread and continuity queries when arc, open expectations, and ending are provided", () => {
+    const volumeArc: VolumeArc = {
+      volume_index: 0,
+      start_chapter: 1,
+      end_chapter: 20,
+      planned_after_chapter: 1,
+      plan: {
+        name: "柴门起",
+        theme: "试炼",
+        goal: "突破外门压制并揭开旧案",
+        central_conflict: "宗门内斗升级",
+        character_change: "主角学会克制",
+        climax: "祭剑阵前摊牌",
+        resolution: "查出幕后黑手",
+        next_hook: "前往外州查证",
+        avoid_patterns: [],
+        thread_targets: [
+          { kind: "plot_threads", title: "玄铁令失踪案", action: "advance", deadline_chapter: 12 },
+        ],
+      },
+    };
+    const storyState: StoryStateV1 = {
+      foreshadowing: [
+        { id: "f-1", clue: "裂井底部的古剑铭文", introduced_in: 2, status: "planted" },
+      ],
+    };
+    const dynamic = buildRetrievalQueries(bible, 8, {
+      volumeArc,
+      storyState,
+      recentEndingExcerpt: "沈言回到柴饦峰石殿，看见蒋阶正盯着那块残碑冷笑。",
+    });
+    expect(dynamic.queryTexts).toHaveLength(3);
+    expect(dynamic.queryTexts[1]).toContain("玄铁令失踪案");
+    expect(dynamic.queryTexts[1]).toContain("裂井底部的古剑铭文");
+    expect(dynamic.queryTexts[2]).toContain("柴饦峰");
+    expect(dynamic.queryTexts[2]).toContain("蒋阶");
+    expect(dynamic.queryTexts[2]).toContain("残碑冷笑");
+    expect(dynamic.lexicalKeywords).toEqual(
+      expect.arrayContaining(["玄铁令失踪案", "裂井底部的古剑铭文", "柴饦峰", "蒋阶"]),
+    );
+
+    const fallback = buildRetrievalQueries(bible, 1);
+    expect(fallback.queryTexts[1]).toBe("沈言 几 蒋阶");
+    expect(fallback.queryTexts[2]).toContain("九州仙门衰落");
+  });
+
+  it("fuses DB-side lexical hits with vector hits via RRF bonus and captures lexical-only recall", async () => {
+    mocks.createEmbeddings.mockResolvedValue([Array.from({ length: 1024 }, () => 0.1)]);
+    let call = 0;
+    mocks.queryRaw.mockImplementation(() => {
+      call += 1;
+      if (call === 1) {
+        return Promise.resolve([
+          { id: "v-only", text: "沈言在院外练剑，仅向量召回。", chunk_type: "scene", chapter_id: "c-1", chapter_index: 1, similarity: 0.72, importance: 1 },
+          { id: "v-both", text: "沈言翻出玄铁令旧账，向量与词法双路命中。", chunk_type: "plot_thread", chapter_id: "c-2", chapter_index: 1, similarity: 0.72, importance: 1 },
+        ]);
+      }
+      return Promise.resolve([
+        { id: "v-both", text: "沈言翻出玄铁令旧账，向量与词法双路命中。", chunk_type: "plot_thread", chapter_id: "c-2", chapter_index: 1, lexical_score: 0.9, importance: 1 },
+        { id: "l-only", text: "沈言核对裂井底部的刻痕，仅词法精准召回。", chunk_type: "plot_thread", chapter_id: "c-3", chapter_index: 1, lexical_score: 0.68, importance: 1 },
+      ]);
+    });
+    mocks.updateManyMemoryChunk.mockResolvedValue({ count: 3 });
+
+    const result = await retrieveMemories("novel-1", bible, 1, 5);
+
+    expect(result.status).toBe("success");
+    expect(result.memories.map((m) => m.id)).toEqual(["v-both", "v-only", "l-only"]);
+    expect(result.memories[0].explanation?.retrievalChannels).toEqual(["vector", "lexical"]);
+    expect(result.memories[0].explanation?.lexicalScore).toBe(0.9);
+    expect(result.memories[2].explanation?.retrievalChannels).toEqual(["lexical"]);
+  });
+
+  it("fails open when lexical DB query errors and skips lexical query when RETRIEVAL_USE_LEXICAL=0", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.createEmbeddings.mockResolvedValue([Array.from({ length: 1024 }, () => 0.1)]);
+    mocks.queryRaw
+      .mockResolvedValueOnce([
+        { id: "v-1", text: "沈言检查火房门锁，向量结果。", chunk_type: "scene", chapter_id: "c-1", chapter_index: 1, similarity: 0.8, importance: 1 },
+      ])
+      .mockRejectedValueOnce(new Error("operator does not exist: text <% text"));
+    mocks.updateManyMemoryChunk.mockResolvedValue({ count: 1 });
+
+    const resilient = await retrieveMemories("novel-1", bible, 1, 5);
+    expect(resilient.status).toBe("success");
+    expect(resilient.memories).toHaveLength(1);
+    expect(warnSpy).toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    process.env.RETRIEVAL_USE_LEXICAL = "0";
+    mocks.createEmbeddings.mockResolvedValue([Array.from({ length: 1024 }, () => 0.1)]);
+    mocks.queryRaw.mockResolvedValue([
+      { id: "v-2", text: "沈言回到柴门后院。", chunk_type: "scene", chapter_id: "c-1", chapter_index: 1, similarity: 0.8, importance: 1 },
+    ]);
+    mocks.updateManyMemoryChunk.mockResolvedValue({ count: 1 });
+
+    await retrieveMemories("novel-1", bible, 1, 5);
+    expect(mocks.queryRaw).toHaveBeenCalledTimes(1);
   });
 });
 

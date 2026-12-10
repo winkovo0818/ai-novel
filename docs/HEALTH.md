@@ -136,15 +136,15 @@
 |---|---|---|
 | `npm run typecheck` | ✅ 通过（无输出） | TypeScript strict |
 | `npm run lint` | ✅ 0 errors，6 条已有 warning | eslint + next/core-web-vitals |
-| `npm run test` | ✅ **149 files / 1336 tests** 通过 | 新增并发、取消、审校、恢复及 CLI 回归覆盖 |
+| `npm run test` | ✅ **153 files / 1393 tests** 通过 | 新增并发、取消、审校、恢复及 CLI 回归覆盖 |
 | `npm run build` | ✅ 通过 | |
 | Playwright E2E | ✅ 13 条全绿，约 1.1m（12 条产品用例 + 登录 setup） | 独立测试 DB、真实登录，每例独立账号；LLM_MOCK=1 |
 | `npm run smoke:onboarding` | ✅ 通过 | 2026-05-15 本地生产服务 + `LLM_MOCK=1` |
 | `npm run backup:check` | 待生产配置后运行 | 需设置 `BACKUP_LAST_SUCCESS_AT` 或 `BACKUP_CHECK_LAST_SUCCESS_AT` |
 | Coverage（v8） | ✅ lines/statements 68 · functions 93 · branches 83 阈值入 CI；当前 lines/statements 86.54 / functions 95.29 / branches 85.78 | summaries / handlers / chapterStatus 100% |
-| Prisma migrations | 34 条 | 含 `20261203000000_add_judge_snapshots`，部署前执行 `prisma migrate deploy` |
+| Prisma migrations | 36 条 | 含 `20261210000000_optimize_memory_and_retrieval_indexes`，部署前执行 `prisma migrate deploy` |
 
-**规模**：149 个 .test.ts，63 个 API route，28 个 page.tsx，34 条 Prisma migration，30 个 Prisma model。
+**规模**：153 个 .test.ts，63 个 API route，28 个 page.tsx，36 条 Prisma migration，30 个 Prisma model。
 
 ---
 

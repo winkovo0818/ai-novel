@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 /** Identify one stage so an older finishing lease cannot suppress its successor. */
 export function generationJobWhere(run: NovelGenerationRun): Prisma.BackgroundJobWhereInput {
   const planning = run.status === "planning";
-  return { novel_id: run.novel_id, type: planning ? "plan_outline" : "generate_chapter", AND: [
+  return { novel_id: run.novel_id, type: planning ? "plan_outline" : { in: ["generate_chapter", "backfill_state"] }, AND: [
     { payload: { path: ["run_id"], equals: run.id } },
     { payload: { path: [planning ? "target_chapters" : "chapter_index"], equals: planning ? run.total_chapters : run.current_chapter + 1 } },
   ] };

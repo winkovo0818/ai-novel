@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getLlmCallContext } from "@/lib/llm/callContext";
 const findUniqueNovel = vi.fn(), createChapter = vi.fn(), updateChapter = vi.fn(), snapshot = vi.fn();
 const updateBible = vi.fn(), createJob = vi.fn(), runUpdate = vi.fn(), runLock = vi.fn(), runLatest = vi.fn();
-const runChapterPipeline = vi.fn(), chatCompletionWithRetry = vi.fn(), getRun = vi.fn(), addCost = vi.fn();
+const runChapterPipeline = vi.fn(), reviseChapterForMacroFeedback = vi.fn(), chatCompletionWithRetry = vi.fn(), getRun = vi.fn(), addCost = vi.fn();
 const startJudgeSnapshot = vi.fn(), finishJudgeSnapshot = vi.fn();
 const memoryLoad = vi.fn(), memorySync = vi.fn(), arcRead = vi.fn();
 const markNeedsReview = vi.fn(), moderateContent = vi.fn(), evaluateChapterGate = vi.fn();
@@ -18,7 +18,7 @@ vi.mock("@/lib/db", () => ({ prisma: {
 } }));
 vi.mock("@/lib/agent/storyMemory", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/agent/storyMemory")>(), loadStoryMemory: memoryLoad, syncStoryMemory: memorySync }));
 vi.mock("@/lib/agent/volumePlanStore", () => ({ readVolumeArc: arcRead }));
-vi.mock("@/lib/agent/chapterPipeline", () => ({ runChapterPipeline }));
+vi.mock("@/lib/agent/chapterPipeline", () => ({ runChapterPipeline, reviseChapterForMacroFeedback }));
 vi.mock("@/lib/agent/generationRun", () => ({ getRun, addCost, markNeedsReview }));
 vi.mock("@/lib/agent/qualityGate", () => ({ evaluateChapterGate, DEFAULT_QUALITY_FLOOR: 85 }));
 vi.mock("@/lib/moderation/moderate", () => ({ moderateContent }));
@@ -335,5 +335,134 @@ describe("LLM judge gating (P2)", () => {
     chatCompletionWithRetry.mockResolvedValueOnce({ content: verdict(7) }).mockResolvedValue({ content: "{}" });
     await invoke();
     expect(createChapter.mock.calls[0][0].data.status).toBe("done");
+  });
+  it("routes per-role models from agent_models to pipeline, judge, state_updater, and summarize_chapter", async () => {
+    getRun.mockResolvedValue(makeRun({
+      config: {
+        model: "fallback-model",
+        judge_mode: "shadow",
+        agent_models: {
+          writer: "writer-pro",
+          critic: "critic-mid",
+          judge: "judge-opus",
+          state_updater: "state-mini",
+          summarizer: "sum-mini",
+        },
+      },
+    }));
+    chatCompletionWithRetry.mockResolvedValueOnce({ content: verdict(7) }).mockResolvedValue({ content: "{}" });
+    await invoke();
+    expect(runChapterPipeline).toHaveBeenCalledWith(expect.objectContaining({
+      model: "writer-pro",
+      criticModel: "critic-mid",
+    }));
+    const judgeCall = chatCompletionWithRetry.mock.calls.find(([req]) => req.agent === "judge")?.[0];
+    const stateCall = chatCompletionWithRetry.mock.calls.find(([req]) => req.agent === "state_updater")?.[0];
+    expect(judgeCall?.model).toBe("judge-opus");
+    expect(stateCall?.model).toBe("state-mini");
+    const sumJob = createJob.mock.calls.find(([arg]) => arg.data.type === "summarize_chapter")?.[0];
+    expect(sumJob?.data.payload).toMatchObject({ model: "sum-mini" });
+  });
+  it("applies configurable judge_macro_threshold in enforce mode", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { judge_mode: "enforce", judge_macro_threshold: 6 } }));
+    chatCompletionWithRetry.mockResolvedValueOnce({ content: verdict(5.5) }).mockResolvedValue({ content: "{}" });
+    await invoke();
+    expect(createChapter.mock.calls[0][0].data.status).toBe("draft");
+    expect(runUpdate.mock.calls[0][0].data.last_error).toContain("5.5/10 < 6");
+  });
+  it("recovers a Judge-blocked chapter via macro revision when judge_max_revisions >= 1", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { judge_mode: "enforce", judge_macro_threshold: 5, judge_max_revisions: 1 } }));
+    reviseChapterForMacroFeedback.mockResolvedValueOnce({
+      chapterIndex: 1,
+      title: "初入柴房",
+      content: "沈言当场逼问执事，彻底掀翻旧约，代价是失去柴房庇护。",
+      criticIssues: [],
+      revisedRounds: 1,
+      rawCleanupHits: [],
+      cost: { cny: 0.002, tokenIn: 20, tokenOut: 30 },
+      model: "mock-model",
+    });
+    chatCompletionWithRetry
+      .mockResolvedValueOnce({ content: verdict(3) })
+      .mockResolvedValueOnce({ content: verdict(7) })
+      .mockResolvedValue({ content: "{}" });
+
+    await invoke();
+
+    expect(reviseChapterForMacroFeedback).toHaveBeenCalledTimes(1);
+    expect(startJudgeSnapshot).toHaveBeenCalledTimes(2);
+    expect(createChapter.mock.calls[0][0].data.status).toBe("done");
+    expect(createChapter.mock.calls[0][0].data.content).toContain("彻底掀翻旧约");
+  });
+  it("still holds the chapter as draft if macro revision remains below threshold", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { judge_mode: "enforce", judge_macro_threshold: 5, judge_max_revisions: 1 } }));
+    reviseChapterForMacroFeedback.mockResolvedValueOnce({
+      chapterIndex: 1,
+      title: "初入柴房",
+      content: "改写后仍旧只在原地试探。",
+      criticIssues: [],
+      revisedRounds: 1,
+      rawCleanupHits: [],
+      cost: { cny: 0.002, tokenIn: 20, tokenOut: 30 },
+      model: "mock-model",
+    });
+    chatCompletionWithRetry
+      .mockResolvedValueOnce({ content: verdict(3) })
+      .mockResolvedValueOnce({ content: verdict(4) })
+      .mockResolvedValue({ content: "{}" });
+
+    await invoke();
+
+    expect(reviseChapterForMacroFeedback).toHaveBeenCalledTimes(1);
+    expect(createChapter.mock.calls[0][0].data.status).toBe("draft");
+    expect(runUpdate.mock.calls[0][0].data.last_error).toContain("4/10 < 5");
+  });
+  it("enqueues low-priority judge_chapter job instead of blocking commit when judge_async_shadow is enabled", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { judge_mode: "shadow", judge_async_shadow: true } }));
+    chatCompletionWithRetry.mockResolvedValue({ content: "{}" });
+
+    await invoke();
+
+    expect(startJudgeSnapshot).not.toHaveBeenCalled();
+    expect(createChapter.mock.calls[0][0].data.status).toBe("done");
+    const sumJob = createJob.mock.calls.find(([arg]) => arg.data.type === "summarize_chapter")?.[0];
+    const judgeJob = createJob.mock.calls.find(([arg]) => arg.data.type === "judge_chapter")?.[0];
+    const nextChapterJob = createJob.mock.calls.find(([arg]) => arg.data.type === "generate_chapter")?.[0];
+    expect(sumJob?.data.priority).toBe(10);
+    expect(nextChapterJob?.data.priority).toBe(0);
+    expect(judgeJob?.data).toMatchObject({
+      type: "judge_chapter",
+      novel_id: "novel-1",
+      priority: -10,
+      payload: expect.objectContaining({
+        novel_id: "novel-1",
+        chapter_index: 1,
+        mode: "shadow",
+      }),
+    });
+  });
+  it("tags state_diff_review pause_reason when prose passes gates but state-diff fails", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { judge_mode: "off" } }));
+    chatCompletionWithRetry.mockResolvedValue({ content: "invalid json" });
+
+    await invoke();
+
+    expect(createChapter.mock.calls[0][0].data.status).toBe("draft");
+    expect(runUpdate.mock.calls[0][0].data).toMatchObject({
+      status: "needs_review",
+      pause_reason: "state_diff_review",
+    });
+  });
+  it("clears pause_reason when quality gate fails before state-diff", async () => {
+    getRun.mockResolvedValue(makeRun({ config: { judge_mode: "off" } }));
+    evaluateChapterGate.mockReturnValue({ pass: false, scorePct: 60, failedDims: [], softWarnings: [], criticBlocked: [], reason: "总分过低" });
+
+    await invoke();
+
+    expect(createChapter.mock.calls[0][0].data.status).toBe("draft");
+    expect(runUpdate.mock.calls[0][0].data).toMatchObject({
+      status: "needs_review",
+      pause_reason: null,
+    });
   });
 });

@@ -77,6 +77,8 @@ export interface AssembleChapterContextInput {
   retrievalTopK?: number;
   /** Skip retrieval entirely (headless eval without pgvector). Default false. */
   skipRetrieval?: boolean;
+  /** Precomputed check for non-empty prose at/after `chapterIndex` when `chapters` is bounded to `< chapterIndex`. */
+  hasLaterContent?: boolean;
 }
 
 export interface AssembledChapterContext {
@@ -95,14 +97,27 @@ export async function assembleChapterContext(
 ): Promise<AssembledChapterContext> {
   // Aggregate summaries do not record their historical snapshot. When rewriting
   // an earlier chapter, omit summaries that may already include later events.
-  const hasLaterContent = input.chapters.some(c => c.chapter_index >= input.chapterIndex && c.content.trim());
+  const hasLaterContent = input.hasLaterContent
+    ?? input.chapters.some(c => c.chapter_index >= input.chapterIndex && c.content.trim());
   const volumeSummary = hasLaterContent ? undefined : findVolumeSummary(input.bible, input.chapterIndex, input.volumeSummaries);
   const priorVolumeSummaries = collectPriorVolumeSummaries(input.bible, input.chapterIndex, input.volumeSummaries);
+
+  const prevChapter = input.chapters
+    .filter((c) => c.chapter_index < input.chapterIndex && c.content.trim().length > 0)
+    .sort((a, b) => b.chapter_index - a.chapter_index)[0];
+  const recentEndingExcerpt = prevChapter?.content.trim().slice(-300) || undefined;
+  const hasDynamicOptions = Boolean(input.volumeArc || input.bible.story_state || recentEndingExcerpt);
 
   const retrieval = input.skipRetrieval
     ? { status: "empty" as RetrievalStatus, memories: [] }
     : normalizeRetrievalResult(
-        await retrieveMemories(input.novelId, input.bible, input.chapterIndex, input.retrievalTopK ?? 5),
+        hasDynamicOptions
+          ? await retrieveMemories(input.novelId, input.bible, input.chapterIndex, input.retrievalTopK ?? 5, {
+              volumeArc: input.volumeArc,
+              storyState: input.bible.story_state,
+              recentEndingExcerpt,
+            })
+          : await retrieveMemories(input.novelId, input.bible, input.chapterIndex, input.retrievalTopK ?? 5),
       );
 
   const context = buildChapterContext(input.bible, input.chapters, input.chapterIndex, {

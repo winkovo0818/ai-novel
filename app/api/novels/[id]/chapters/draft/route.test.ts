@@ -4,6 +4,7 @@ import type { BibleDraft, NovelProfile } from "@/lib/validation/schemas";
 
 const streamChatCompletionWithRetry = vi.fn();
 const findUnique = vi.fn();
+const chapterDraftFindFirst = vi.fn();
 const getRequiredUserId = vi.fn();
 const retrieveMemories = vi.fn();
 const matchBlockedKeywords = vi.fn();
@@ -17,6 +18,7 @@ vi.mock("@/lib/llm/client", () => ({
 vi.mock("@/lib/db", () => ({
   prisma: {
     novel: { findUnique },
+    chapterDraft: { findFirst: chapterDraftFindFirst },
   },
 }));
 
@@ -100,6 +102,7 @@ describe("POST /api/novels/[id]/chapters/draft", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getRequiredUserId.mockResolvedValue("user-1");
+    chapterDraftFindFirst.mockResolvedValue(null);
     retrieveMemories.mockResolvedValue({ status: "empty", memories: [] });
     // P0-8: guard scans every segment via matchBlockedKeywords. Default
     // to clean pass; tests that exercise the block path override
@@ -549,6 +552,55 @@ describe("POST /api/novels/[id]/chapters/draft", () => {
       "ds-test",
       expect.objectContaining({ code: "MODERATION_BLOCKED_INLINE" }),
     );
+  });
+
+  it("queries only bounded preceding chapters and checks later content via chapterDraft.findFirst", async () => {
+    const { POST } = await import("./route");
+    findUnique.mockResolvedValue({
+      id: "novel-1",
+      user_id: "user-1",
+      profile,
+      bible: { content: bible },
+      chapters: [],
+      volume_summaries: [{ volume_index: 0, summary: "未来剧透摘要" }],
+      novel_summary: { summary: "全书总览剧透" },
+    });
+    chapterDraftFindFirst.mockResolvedValueOnce({ id: "later-ch" });
+    streamChatCompletionWithRetry.mockImplementation(async (_args, callbacks) => {
+      callbacks?.onDelta?.("重写第三章正文。");
+      return { tokenIn: 10, tokenOut: 10, costCny: 0, tookMs: 5 };
+    });
+
+    await POST(
+      new Request("http://localhost/api/novels/novel-1/chapters/draft", {
+        method: "POST",
+        body: JSON.stringify({ chapter_index: 3, title: "第3章" }),
+      }),
+      { params: Promise.resolve({ id: "novel-1" }) },
+    );
+
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          chapters: expect.objectContaining({
+            where: { chapter_index: { lt: 3 }, content: { not: "" } },
+            take: 20,
+          }),
+        }),
+      }),
+    );
+    expect(chapterDraftFindFirst).toHaveBeenCalledWith({
+      where: {
+        novel_id: "novel-1",
+        chapter_index: { gte: 3 },
+        content: { not: "" },
+      },
+      select: { id: true },
+    });
+    const sentMessages = streamChatCompletionWithRetry.mock.calls[0][0].messages as Array<{ content: string }>;
+    const joined = sentMessages.map((m) => m.content).join("\n");
+    expect(joined).not.toContain("未来剧透摘要");
+    expect(joined).not.toContain("全书总览剧透");
   });
 });
 

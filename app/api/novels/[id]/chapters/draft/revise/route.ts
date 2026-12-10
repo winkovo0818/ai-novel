@@ -6,6 +6,7 @@ import { jsonError, jsonOk } from "@/lib/http/json";
 import { checkQuota, estimateLlmMessagesCostCny, quotaExceededResponse } from "@/lib/llm/usage";
 import { chatCompletionWithRetry } from "@/lib/llm/client";
 import { buildChapterContext } from "@/lib/agent/chapterContext";
+import { recentChaptersInclude } from "@/lib/agent/chapterContextQuery";
 import {
   buildChapterRevisionPrompt,
   buildLocalChapterRevisionPrompt,
@@ -55,7 +56,7 @@ export async function POST(request: Request, context: RouteContext) {
     where: { id },
     include: {
       bible: true,
-      chapters: { orderBy: { chapter_index: "asc" }, include: { summary: true } },
+      chapters: recentChaptersInclude(parsed.data.chapter_index),
     },
   });
   if (!novel || !novel.bible) {

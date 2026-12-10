@@ -20,9 +20,13 @@ beforeEach(() => {
   bible.mockResolvedValue({ content: seed.bible });
   inflight.mockResolvedValue(null); updateMany.mockResolvedValue({ count: 1 });
 });
-const resume = async (action = "resume") => (await import("./route")).POST(new Request("http://localhost/resume", { method: "POST" }), {
-  params: Promise.resolve({ id: "n", action }),
-});
+const resume = async (action = "resume", body?: unknown) => (await import("./route")).POST(
+  new Request(`http://localhost/${action}`, {
+    method: "POST",
+    ...(body !== undefined ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+  }),
+  { params: Promise.resolve({ id: "n", action }) },
+);
 describe("atomic resume", () => {
   it("requires authentication", async () => { auth.mockRejectedValue(new Error()); expect((await resume()).status).toBe(401); });
   it("requires a paused run", async () => { run.mockResolvedValue(null); expect((await resume()).status).toBe(404); });
@@ -75,5 +79,46 @@ describe("resume rolling planning", () => {
   });
   it("does not resume if the Bible is invalid", async () => {
     bible.mockResolvedValue({ content: {} }); expect((await resume()).status).toBe(409); expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe("retry-state-diff action (P1-5)", () => {
+  it("enqueues backfill_state for the preserved draft without regenerating prose", async () => {
+    const stateReviewRow = row({ status: "needs_review", pause_reason: "state_diff_review", current_chapter: 1 });
+    run.mockResolvedValue(stateReviewRow);
+    latest.mockResolvedValue(stateReviewRow);
+    chapters.mockResolvedValue([{ chapter_index: 2, status: "draft", content: "已通过质量门的正文。" }]);
+
+    const response = await resume("retry-state-diff", { max_state_changes: 40 });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.data).toMatchObject({ status: "running", chapter_index: 2, current_chapter: 1 });
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        novel_id: "n",
+        type: "backfill_state",
+        status: "pending",
+        payload: { novel_id: "n", run_id: "run-1", chapter_index: 2, max_state_changes: 40 },
+      }),
+    });
+  });
+
+  it("returns 404 when no run is waiting on state_diff_review", async () => {
+    run.mockResolvedValue(null);
+    expect((await resume("retry-state-diff")).status).toBe(404);
+  });
+
+  it("returns 409 when the preserved draft is missing or no longer a draft", async () => {
+    const stateReviewRow = row({ status: "needs_review", pause_reason: "state_diff_review", current_chapter: 1 });
+    run.mockResolvedValue(stateReviewRow);
+    latest.mockResolvedValue(stateReviewRow);
+    chapters.mockResolvedValue([]);
+    expect((await resume("retry-state-diff")).status).toBe(409);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("rejects out-of-range max_state_changes with 400", async () => {
+    expect((await resume("retry-state-diff", { max_state_changes: 99 })).status).toBe(400);
   });
 });

@@ -10,13 +10,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/jobs/queue", () => ({
-  JOB_TYPES: ["summarize_chapter", "index_chapter", "refresh_summaries", "generate_chapter", "plan_outline"],
+  JOB_TYPES: ["summarize_chapter", "index_chapter", "refresh_summaries", "generate_chapter", "plan_outline", "backfill_state", "judge_chapter"],
   runNextJob: mocks.runNextJob,
   sweepStaleRunningJobs: mocks.sweepStaleRunningJobs,
 }));
 
 vi.mock("../lib/jobs/queue", () => ({
-  JOB_TYPES: ["summarize_chapter", "index_chapter", "refresh_summaries", "generate_chapter", "plan_outline"],
+  JOB_TYPES: ["summarize_chapter", "index_chapter", "refresh_summaries", "generate_chapter", "plan_outline", "backfill_state", "judge_chapter"],
   runNextJob: mocks.runNextJob,
   sweepStaleRunningJobs: mocks.sweepStaleRunningJobs,
 }));
@@ -163,5 +163,32 @@ describe("long-lived worker recovery", () => {
     await runJobsWorker({ once: true, novelId: "n", type: "plan_outline", logger });
     expect(mocks.reconcile).toHaveBeenCalledWith("n");
     expect(logger.warn).toHaveBeenCalledWith("[jobs-worker] reconciled 1 generation run(s)");
+  });
+
+  it("processes jobs across concurrent worker slots and exits idle in once mode", async () => {
+    let inFlight = 0;
+    let peakInFlight = 0;
+    let remaining = 2;
+    mocks.runNextJob.mockImplementation(async () => {
+      if (remaining <= 0) return null;
+      remaining -= 1;
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      inFlight -= 1;
+      return "done" satisfies JobStatus;
+    });
+
+    const result = await runJobsWorker({
+      once: true,
+      concurrency: 2,
+      pollIntervalMs: 5,
+      sweepIntervalMs: 60_000,
+      logger,
+    });
+
+    expect(result).toEqual({ processed: 2, swept: 0, stoppedReason: "idle" });
+    expect(peakInFlight).toBe(2);
+    expect(mocks.sweepStaleRunningJobs).toHaveBeenCalledTimes(1);
   });
 });

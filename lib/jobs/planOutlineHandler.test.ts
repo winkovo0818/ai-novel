@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import seed from "@/scripts/fixtures/eval-novels/xuanhuan-seed.json";
 import { getLlmCallContext } from "@/lib/llm/callContext";
 
-const mocks = vi.hoisted(() => ({ novel: vi.fn(), run: vi.fn(), latest: vi.fn(), lock: vi.fn(), bible: vi.fn(), update: vi.fn(), job: vi.fn(), plan: vi.fn(), cost: vi.fn(), memory: vi.fn(), sync: vi.fn(), arc: vi.fn(), outline: vi.fn(), review: vi.fn() }));
+const mocks = vi.hoisted(() => ({ novel: vi.fn(), run: vi.fn(), latest: vi.fn(), lock: vi.fn(), bible: vi.fn(), update: vi.fn(), job: vi.fn(), plan: vi.fn(), cost: vi.fn(), memory: vi.fn(), sync: vi.fn(), arc: vi.fn(), outline: vi.fn(), review: vi.fn(), judgeFindMany: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: {
   novel: { findUnique: mocks.novel }, novelOutlineChapter: { findMany: mocks.outline }, novelGenerationRun: { updateMany: mocks.lock },
+  judgeSnapshot: { findMany: mocks.judgeFindMany },
   $transaction: async (fn: (tx: unknown) => unknown) => fn({ novelGenerationRun: { updateMany: mocks.lock, findUniqueOrThrow: mocks.latest, update: mocks.update },
     bibleDraft: { update: mocks.bible }, backgroundJob: { create: mocks.job } }),
 } }));
@@ -20,6 +21,7 @@ const planned = (target = 18) => ({ ...seed.bible, outline: { volume_1: { ...see
   chapters: Array.from({ length: target }, (_, i) => ({ index: i + 1, title: "规划章节", summary: "新的章节梗概：承接已有剧情，推进核心冲突，并留下后续悬念。" })) } } });
 beforeEach(() => {
   vi.resetAllMocks(); mocks.memory.mockResolvedValue({ state: {}, stale_records: 0 }); mocks.outline.mockResolvedValue([]);
+  mocks.judgeFindMany.mockResolvedValue([]);
   mocks.arc.mockResolvedValue({ volume_index: 0, start_chapter: 1, end_chapter: 80, planned_after_chapter: 0, plan: {} });
   mocks.bible.mockResolvedValue({ updated_at: new Date(1) }); mocks.run.mockResolvedValue(row()); mocks.latest.mockResolvedValue(row()); mocks.lock.mockResolvedValue({ count: 1 });
   mocks.novel.mockResolvedValue({ id: "n", user_id: "u", profile: seed.profile, bible: { content: seed.bible, updated_at: new Date(0) } });
@@ -97,5 +99,25 @@ describe("planning memory safety", () => {
     await handlePlanOutline(payload);
     expect(mocks.review).toHaveBeenCalledWith("r", expect.stringContaining("校准"));
     expect(mocks.plan).not.toHaveBeenCalled(); expect(mocks.arc).not.toHaveBeenCalled(); expect(mocks.job).not.toHaveBeenCalled();
+  });
+
+  it("feeds aging open expectations and recent low Judge snapshots into planOutline", async () => {
+    mocks.run.mockResolvedValue(row({ current_chapter: 10, total_chapters: 30, config: { continuous: false, planning_window: 10, judge_mode: "shadow", judge_macro_threshold: 5 } }));
+    mocks.memory.mockResolvedValue({
+      state: {
+        foreshadowing: [{ clue: "千年黑牌", status: "planted", introduced_in: 2 }],
+      },
+      stale_records: 0,
+    });
+    mocks.judgeFindMany.mockResolvedValue([
+      { chapter_index: 9, macro_score: 3.3, verdict: { summary: "再度收好线索，局面不变" } },
+    ]);
+
+    await handlePlanOutline(payload);
+
+    expect(mocks.plan.mock.calls[0][0]).toMatchObject({
+      openExpectations: [{ title: "千年黑牌", kind: "伏笔", ageChapters: 9, status: "planted" }],
+      recentJudgeFeedback: [{ chapterIndex: 9, macroScore: 3.3, summary: "再度收好线索，局面不变" }],
+    });
   });
 });

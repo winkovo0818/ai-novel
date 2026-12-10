@@ -1,15 +1,25 @@
 import { formatVolumeArc } from "@/lib/agent/volumePlan";
 import type { ChapterContext } from "@/lib/agent/chapterContext";
 import type { CriticIssue } from "@/lib/agent/contracts";
+import type { OpenExpectation } from "@/lib/agent/openExpectations";
 import type { ChatMessage } from "@/lib/llm/client";
 import type { ChapterRevisionOperation } from "@/lib/validation/schemas";
 import { PROMPT_SAFETY_PREAMBLE, wrap, wrapOr } from "@/lib/llm/promptSafety";
 import { HUMANIZE_OPERATION_GUIDE, HUMAN_STYLE_DIRECTIVE } from "@/lib/llm/prompts/humanStyle";
 
+export interface MacroRevisionFeedback {
+  macroScore: number;
+  threshold: number;
+  summary: string;
+  weakDimensions: Array<{ key: string; score: number; evidence: string }>;
+  openExpectations?: ReadonlyArray<OpenExpectation>;
+}
+
 export interface BuildChapterRevisionPromptInput {
   context: ChapterContext;
   chapterContent: string;
   issues: CriticIssue[];
+  macroFeedback?: MacroRevisionFeedback;
 }
 
 export interface BuildLocalChapterRevisionPromptInput {
@@ -33,7 +43,7 @@ const LOCAL_OPERATION_INSTRUCTIONS: Record<ChapterRevisionOperation, string> = {
 };
 
 export function buildChapterRevisionPrompt(input: BuildChapterRevisionPromptInput): ChatMessage[] {
-  const { context, chapterContent, issues } = input;
+  const { context, chapterContent, issues, macroFeedback } = input;
   const bible = context.bible;
   const protagonist = bible.characters.find((c) => c.role === "protagonist");
   const previousContext = context.previousSummaries.map((s) => wrap(s.summary, "previous_summary")).join("\n\n");
@@ -52,7 +62,22 @@ export function buildChapterRevisionPrompt(input: BuildChapterRevisionPromptInpu
   if (issueTypes.has("logic_chain")) {
     typeGuidance.push("- 修 logic_chain：为堆叠的事件补上动机与因果连接（为什么做 → 遇到什么阻碍 → 怎么行动 → 得到什么结果），让主链可读；只能用已确立的设定，不得新增与 Bible 冲突的因果。");
   }
+  if (macroFeedback) {
+    typeGuidance.push("- 修宏观结构循环（LLM Judge 拦截）：打断「再探一次—半个答案—收好—大事再说」的拖延闭环。本章必须把至少一条悬置线索推进到实质兑现或不可逆代价（控制权/关系/秘密暴露/物理危机落地），不能只留下更大疑问或收好线索待用；同时严格维持既有事实一致性。");
+  }
   const typeGuidanceText = typeGuidance.length > 0 ? `\n\n针对性修订指引（按命中的问题类型）：\n${typeGuidance.join("\n")}` : "";
+
+  const macroSection = macroFeedback
+    ? `\n\n宏观结构审稿意见（LLM Judge 均分 ${macroFeedback.macroScore}/10 < 阈值 ${macroFeedback.threshold}）：\n总评：${wrap(macroFeedback.summary, "critic_issue")}${
+      macroFeedback.weakDimensions.length > 0
+        ? `\n待改进维度：\n${macroFeedback.weakDimensions.map((d) => `- ${d.key}（${d.score}/10）：${wrap(d.evidence, "critic_issue")}`).join("\n")}`
+        : ""
+    }${
+      (macroFeedback.openExpectations ?? []).length > 0
+        ? `\n长期悬置线索（请在本章切实推进或兑现其中至少一条）：\n${macroFeedback.openExpectations!.slice(0, 5).map((e) => `- [${e.kind}]「${wrap(e.title, "plot_thread")}」（已悬置 ${e.ageChapters} 章，${e.status}）`).join("\n")}`
+        : ""
+    }`
+    : "";
 
   return [
     {
@@ -95,7 +120,7 @@ ${wrap(bible.world.setting_summary, "world_setting")}
 ${bible.world.rules.map((rule) => `- ${wrap(rule, "world_rule")}`).join("\n")}
 
 审校意见：
-${issueText || "无"}
+${issueText || "无"}${macroSection}
 
 待修订候选稿：
 ${wrap(chapterContent.slice(0, 12000), "chapter_content")}

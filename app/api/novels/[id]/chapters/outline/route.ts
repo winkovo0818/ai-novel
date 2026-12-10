@@ -6,6 +6,7 @@ import { checkQuota, estimateLlmMessagesCostCny, quotaExceededResponse } from "@
 import { chatCompletionWithRetry } from "@/lib/llm/client";
 import { buildBeatSheetPrompt } from "@/lib/llm/prompts/beatSheet";
 import { buildChapterContext } from "@/lib/agent/chapterContext";
+import { recentChaptersInclude } from "@/lib/agent/chapterContextQuery";
 import {
   BibleDraftSchema,
   BeatSheetResponseSchema,
@@ -34,7 +35,7 @@ export async function POST(request: Request, context: RouteContext) {
     where: { id },
     include: {
       bible: true,
-      chapters: { orderBy: { chapter_index: "asc" }, include: { summary: true } },
+      chapters: recentChaptersInclude(parsed.data.chapter_index),
       volume_summaries: { orderBy: { volume_index: "asc" } },
       novel_summary: true,
     },

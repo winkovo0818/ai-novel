@@ -25,6 +25,7 @@ export interface JobsWorkerOptions extends ClaimNextJobOptions {
   once?: boolean;
   pollIntervalMs?: number;
   sweepIntervalMs?: number;
+  concurrency?: number;
   signal?: AbortSignal;
   logger?: WorkerLogger;
 }
@@ -37,64 +38,104 @@ export interface JobsWorkerResult {
 
 const DEFAULT_POLL_INTERVAL_MS = 2_000;
 const DEFAULT_SWEEP_INTERVAL_MS = 60_000;
+const DEFAULT_CONCURRENCY = 2;
 
 export async function runJobsWorker(options: JobsWorkerOptions = {}): Promise<JobsWorkerResult> {
   const logger = options.logger ?? console;
   const pollIntervalMs = options.pollIntervalMs ?? numberFromEnv("JOBS_WORKER_POLL_MS", DEFAULT_POLL_INTERVAL_MS);
   const sweepIntervalMs = options.sweepIntervalMs ?? numberFromEnv("JOBS_WORKER_SWEEP_MS", DEFAULT_SWEEP_INTERVAL_MS);
+  const concurrency = Math.max(1, Math.floor(options.concurrency ?? 1));
   let processed = 0;
   let swept = 0;
   let nextSweepAt = 0;
-  let consecutiveErrors = 0;
+  let sweepInFlight: Promise<void> | null = null;
+  let activeJobs = 0;
 
   logger.log("[jobs-worker] started");
 
-  while (!options.signal?.aborted) {
-    try {
-      const now = Date.now();
-      if (now >= nextSweepAt) {
-        const sweepCount = await sweepStaleRunningJobs(options.novelId);
-        swept += sweepCount;
-        if (sweepCount > 0) logger.warn(`[jobs-worker] requeued ${sweepCount} stale running job(s)`);
-        const types = options.type == null ? [] : typeof options.type === "string" ? [options.type] : options.type;
-        if (types.length === 0 || types.includes("generate_chapter") || types.includes("plan_outline")) {
-          const woken = await wakeScheduledGenerationRuns(options.novelId);
-          if (woken) logger.log(`[jobs-worker] woke ${woken} budget/quotas run(s)`);
-          const repaired = await reconcileGenerationRuns(options.novelId);
-          if (repaired) logger.warn(`[jobs-worker] reconciled ${repaired} generation run(s)`);
-          await reconcileGenerationAlerts(options.novelId);
-        }
-        nextSweepAt = now + sweepIntervalMs;
-      }
-
-      const status = await runNextJob({
-        novelId: options.novelId,
-        type: options.type,
-        status: "pending",
-      });
-
-      consecutiveErrors = 0;
-      if (status === null) {
-        if (options.once) {
-          logger.log(`[jobs-worker] queue idle; processed=${processed} swept=${swept}`);
-          return { processed, swept, stoppedReason: "idle" };
-        }
-        await sleep(pollIntervalMs, options.signal);
-        continue;
-      }
-
-      processed += 1;
-      logger.log(`[jobs-worker] job finished with status=${status}`);
-
-      if (status === "pending") {
-        await sleep(pollIntervalMs, options.signal);
-      }
-    } catch (error) {
-      if (options.once) throw error;
-      const retryMs = Math.min(30_000, 500 * 2 ** Math.min(consecutiveErrors++, 6));
-      logger.error(`[jobs-worker] queue unavailable; retry in ${retryMs}ms: ${error instanceof Error ? error.message : String(error)}`);
-      await sleep(retryMs, options.signal);
+  const maybeSweep = async () => {
+    const now = Date.now();
+    if (now < nextSweepAt) return;
+    if (sweepInFlight) {
+      await sweepInFlight;
+      return;
     }
+    sweepInFlight = (async () => {
+      const sweepCount = await sweepStaleRunningJobs(options.novelId);
+      swept += sweepCount;
+      if (sweepCount > 0) logger.warn(`[jobs-worker] requeued ${sweepCount} stale running job(s)`);
+      const types = options.type == null ? [] : typeof options.type === "string" ? [options.type] : options.type;
+      if (types.length === 0 || types.includes("generate_chapter") || types.includes("plan_outline")) {
+        const woken = await wakeScheduledGenerationRuns(options.novelId);
+        if (woken) logger.log(`[jobs-worker] woke ${woken} budget/quotas run(s)`);
+        const repaired = await reconcileGenerationRuns(options.novelId);
+        if (repaired) logger.warn(`[jobs-worker] reconciled ${repaired} generation run(s)`);
+        await reconcileGenerationAlerts(options.novelId);
+      }
+      nextSweepAt = Date.now() + sweepIntervalMs;
+    })();
+    try {
+      await sweepInFlight;
+    } finally {
+      sweepInFlight = null;
+    }
+  };
+
+  const runSlot = async () => {
+    let consecutiveErrors = 0;
+    while (!options.signal?.aborted) {
+      try {
+        await maybeSweep();
+
+        activeJobs += 1;
+        let status: Awaited<ReturnType<typeof runNextJob>>;
+        try {
+          status = await runNextJob({
+            novelId: options.novelId,
+            type: options.type,
+            status: "pending",
+          });
+        } finally {
+          activeJobs -= 1;
+        }
+
+        consecutiveErrors = 0;
+        if (status === null) {
+          if (options.once) {
+            if (activeJobs > 0) {
+              await sleep(Math.min(50, Math.max(10, pollIntervalMs || 10)), options.signal);
+              continue;
+            }
+            return;
+          }
+          await sleep(pollIntervalMs, options.signal);
+          continue;
+        }
+
+        processed += 1;
+        logger.log(`[jobs-worker] job finished with status=${status}`);
+
+        if (status === "pending") {
+          await sleep(pollIntervalMs, options.signal);
+        }
+      } catch (error) {
+        if (options.once) throw error;
+        const retryMs = Math.min(30_000, 500 * 2 ** Math.min(consecutiveErrors++, 6));
+        logger.error(`[jobs-worker] queue unavailable; retry in ${retryMs}ms: ${error instanceof Error ? error.message : String(error)}`);
+        await sleep(retryMs, options.signal);
+      }
+    }
+  };
+
+  if (concurrency === 1) {
+    await runSlot();
+  } else {
+    await Promise.all(Array.from({ length: concurrency }, () => runSlot()));
+  }
+
+  if (options.once && !options.signal?.aborted) {
+    logger.log(`[jobs-worker] queue idle; processed=${processed} swept=${swept}`);
+    return { processed, swept, stoppedReason: "idle" };
   }
 
   logger.log(`[jobs-worker] stopping; processed=${processed} swept=${swept}`);
@@ -124,6 +165,7 @@ function buildOptionsFromEnv(signal: AbortSignal): JobsWorkerOptions {
     type: parseJobTypes(process.env.JOBS_WORKER_TYPES),
     pollIntervalMs: numberFromEnv("JOBS_WORKER_POLL_MS", DEFAULT_POLL_INTERVAL_MS),
     sweepIntervalMs: numberFromEnv("JOBS_WORKER_SWEEP_MS", DEFAULT_SWEEP_INTERVAL_MS),
+    concurrency: Math.max(1, numberFromEnv("JOBS_WORKER_CONCURRENCY", DEFAULT_CONCURRENCY)),
     signal,
   };
 }

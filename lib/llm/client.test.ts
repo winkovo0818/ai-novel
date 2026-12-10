@@ -8,7 +8,13 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { chatCompletion, chatCompletionWithRetry, streamChatCompletion, streamChatCompletionWithRetry } from "./client";
+import {
+  chatCompletion,
+  chatCompletionWithRetry,
+  invalidateModelConfigCache,
+  streamChatCompletion,
+  streamChatCompletionWithRetry,
+} from "./client";
 import { encryptApiKey } from "./encryption";
 import { prisma } from "@/lib/db";
 
@@ -35,6 +41,7 @@ describe("lib/llm/client", () => {
   });
 
   beforeEach(() => {
+    invalidateModelConfigCache();
     vi.spyOn(console, "log").mockImplementation(() => {});
   });
 
@@ -65,6 +72,8 @@ describe("lib/llm/client", () => {
       process.env.MODEL_KEY_ENCRYPTION_SECRET = ORIG_MODEL_KEY_SECRET;
     }
     vi.mocked(prisma.llmModel.findFirst).mockResolvedValue(null);
+    invalidateModelConfigCache();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -452,5 +461,154 @@ describe("lib/llm/client", () => {
     expect(result.tokenIn).toBe(5);
     expect(result.tokenOut).toBe(2);
     expect(fetchMock.mock.calls[0][0]).toBe("https://api.anthropic.com/v1/messages");
+  });
+
+  it("caches resolved DB model config across calls and clears on invalidation", async () => {
+    delete process.env.LLM_MOCK;
+    process.env.MODEL_KEY_ENCRYPTION_SECRET = "test-secret";
+    vi.mocked(prisma.llmModel.findFirst).mockResolvedValue({
+      provider: "deepseek",
+      base_url: "https://api.deepseek.com/v1",
+      api_key: encryptApiKey("cached-key"),
+      model: "deepseek-chat",
+      created_at: new Date(),
+    } as never);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () =>
+        Response.json({
+          choices: [{ message: { content: "ok" } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        }),
+      ),
+    );
+
+    await chatCompletion({ route: "/test", messages: [{ role: "user", content: "1" }] });
+    await chatCompletion({ route: "/test", messages: [{ role: "user", content: "2" }] });
+    expect(prisma.llmModel.findFirst).toHaveBeenCalledTimes(1);
+
+    invalidateModelConfigCache();
+    await chatCompletion({ route: "/test", messages: [{ role: "user", content: "3" }] });
+    expect(prisma.llmModel.findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it("caches null DB result within TTL without caching transient DB errors", async () => {
+    delete process.env.LLM_MOCK;
+    process.env.DEEPSEEK_API_KEY = "env-key";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () =>
+        Response.json({
+          choices: [{ message: { content: "ok" } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        }),
+      ),
+    );
+
+    vi.mocked(prisma.llmModel.findFirst).mockRejectedValueOnce(new Error("db down"));
+    await chatCompletion({ route: "/test", messages: [{ role: "user", content: "err" }] });
+    expect(prisma.llmModel.findFirst).toHaveBeenCalledTimes(1);
+
+    vi.mocked(prisma.llmModel.findFirst).mockResolvedValueOnce(null);
+    await chatCompletion({ route: "/test", messages: [{ role: "user", content: "miss-1" }] });
+    await chatCompletion({ route: "/test", messages: [{ role: "user", content: "miss-2" }] });
+    expect(prisma.llmModel.findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it("routes by agent env override when explicit model is omitted and lets explicit model win", async () => {
+    delete process.env.LLM_MOCK;
+    process.env.DEEPSEEK_API_KEY = "env-key";
+    vi.stubEnv("LLM_MODEL_SUMMARIZER", "deepseek-fast-sum");
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      Response.json({
+        choices: [{ message: { content: "sum" } }],
+        usage: { prompt_tokens: 100, completion_tokens: 10 },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const routed = await chatCompletion({
+      route: "/jobs/summarize_chapter",
+      agent: "summarizer",
+      messages: [{ role: "user", content: "summarize" }],
+    });
+    expect(routed.model).toBe("deepseek-fast-sum");
+
+    const explicit = await chatCompletion({
+      route: "/jobs/summarize_chapter",
+      agent: "summarizer",
+      model: "deepseek-explicit",
+      messages: [{ role: "user", content: "summarize" }],
+    });
+    expect(explicit.model).toBe("deepseek-explicit");
+  });
+
+  it("applies DeepSeek prompt_tokens_details.cached_tokens discount and reports cacheReadTokens", async () => {
+    delete process.env.LLM_MOCK;
+    process.env.DEEPSEEK_API_KEY = "env-key";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        Response.json({
+          choices: [{ message: { content: "ok" } }],
+          usage: {
+            prompt_tokens: 1_000_000,
+            completion_tokens: 0,
+            prompt_tokens_details: { cached_tokens: 800_000 },
+          },
+        }),
+      ),
+    );
+
+    const result = await chatCompletion({
+      route: "/test",
+      model: "deepseek-chat",
+      messages: [{ role: "user", content: "hi" }],
+    });
+    expect(result.cacheReadTokens).toBe(800_000);
+    expect(result.costCny).toBeCloseTo(0.28, 6);
+  });
+
+  it("enables Anthropic ephemeral cache_control when ANTHROPIC_PROMPT_CACHE=1 and prices cache tokens", async () => {
+    delete process.env.LLM_MOCK;
+    process.env.MODEL_KEY_ENCRYPTION_SECRET = "test-secret";
+    vi.stubEnv("ANTHROPIC_PROMPT_CACHE", "1");
+    vi.stubEnv("LLM_PRICING_JSON", JSON.stringify({ "claude-sonnet": { input: 10, output: 30, cacheRead: 1, cacheWrite: 12.5 } }));
+    vi.mocked(prisma.llmModel.findFirst).mockResolvedValueOnce({
+      provider: "anthropic",
+      base_url: "https://api.anthropic.com",
+      api_key: encryptApiKey("row-key"),
+      model: "claude-sonnet",
+      created_at: new Date(),
+    } as never);
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      Response.json({
+        content: [{ type: "text", text: "ok" }],
+        usage: {
+          input_tokens: 100_000,
+          output_tokens: 0,
+          cache_read_input_tokens: 500_000,
+          cache_creation_input_tokens: 200_000,
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await chatCompletion({
+      route: "/test",
+      messages: [
+        { role: "system", content: "stable system prefix" },
+        { role: "user", content: "write chapter" },
+      ],
+    });
+
+    const sentBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(sentBody.system).toEqual([
+      { type: "text", text: "stable system prefix", cache_control: { type: "ephemeral" } },
+    ]);
+    expect(result.cacheReadTokens).toBe(500_000);
+    expect(result.cacheWriteTokens).toBe(200_000);
+    expect(result.costCny).toBeCloseTo(4.0, 6);
   });
 });

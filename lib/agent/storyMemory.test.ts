@@ -2,19 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import seed from "@/scripts/fixtures/eval-novels/xuanhuan-seed.json";
 import { BibleDraftSchema } from "@/lib/validation/schemas";
 import type { Prisma } from "@prisma/client";
-const m = vi.hoisted(() => ({ checkpoint: vi.fn(), saveCheckpoint: vi.fn(), records: vi.fn(), close: vi.fn(), create: vi.fn(), outline: vi.fn(), saveOutline: vi.fn(), deleteOutline: vi.fn(), lock: vi.fn(), bible: vi.fn(), chapter: vi.fn(), sources: vi.fn() }));
+const m = vi.hoisted(() => ({ checkpoint: vi.fn(), saveCheckpoint: vi.fn(), records: vi.fn(), queryRaw: vi.fn(), close: vi.fn(), create: vi.fn(), outline: vi.fn(), saveOutline: vi.fn(), deleteOutline: vi.fn(), lock: vi.fn(), bible: vi.fn(), chapter: vi.fn(), sources: vi.fn() }));
 const tx = vi.hoisted(() => ({ storyMemoryCheckpoint: { findUnique: m.checkpoint, findUniqueOrThrow: m.checkpoint, upsert: m.saveCheckpoint }, storyMemoryRecord: { findMany: m.records, updateMany: m.close, createMany: m.create },
   novelOutlineChapter: { findMany: m.outline, upsert: m.saveOutline, deleteMany: m.deleteOutline }, bibleDraft: { updateMany: m.lock, findUniqueOrThrow: m.bible }, chapterDraft: { findFirst: m.chapter, findMany: m.sources } }));
-vi.mock("@/lib/db", () => ({ prisma: { ...tx, $transaction: async (fn: (tx: unknown) => unknown) => fn(tx) } }));
-import { memoryHash, memoryKey, memoryEntries, latestDoneChapter, syncStoryMemory, ensureStoryMemory, readStoryMemory, loadStoryMemory, mergeRecalledState, readRecentStoryProgress } from "./storyMemory";
+vi.mock("@/lib/db", () => ({ prisma: { ...tx, $queryRaw: m.queryRaw, $transaction: async (fn: (tx: unknown) => unknown) => fn(tx) } }));
+import { memoryHash, memoryKey, memoryEntries, extractEntityVocabulary, compactBibleCompatibilitySnapshot, BIBLE_SNAPSHOT_CAPS, latestDoneChapter, syncStoryMemory, ensureStoryMemory, readStoryMemory, loadStoryMemory, mergeRecalledState, readRecentStoryProgress } from "./storyMemory";
 const bible = BibleDraftSchema.parse(seed.bible);
 const db = tx as unknown as Prisma.TransactionClient;
 const sync = (state = bible, kind: "generated_chapter" | "bible_edit" | "baseline" | "outline_planner" = "generated_chapter", index = 2) => syncStoryMemory(db, "n", state, new Date(2), { kind, chapterIndex: index, chapterId: "ch", chapterVersion: 4 });
 const outlineHash = memoryHash(bible.outline.volume_1.chapters.map(c => ({ chapter_index: c.index, volume_index: 0, title: c.title, summary: c.summary })));
 const checkpoint = (extra = {}) => ({ bible_updated_at: new Date(1), baseline_chapter: 0, latest_chapter: 1, revision: 1, outline_hash: outlineHash, ...extra });
 const fact = (category = "characters", value: Record<string, unknown> = { name: "沈言", current_goal: "旧目标" }, extra = {}) => ({ id: "f", category, value, memory_key: memoryKey(category as never, value), content_hash: memoryHash(value), source_chapter_id: null,
-  valid_from_chapter: 1, valid_to_chapter: null, ...extra });
-beforeEach(() => { vi.resetAllMocks(); m.checkpoint.mockResolvedValue(checkpoint()); m.records.mockResolvedValue([]); m.outline.mockResolvedValue([]); m.sources.mockResolvedValue([]); m.lock.mockResolvedValue({ count: 1 }); m.bible.mockResolvedValue({ content: bible }); m.chapter.mockResolvedValue(null); });
+  valid_from_chapter: 1, valid_to_chapter: null, entity_refs: [], ...extra });
+beforeEach(() => { vi.resetAllMocks(); m.checkpoint.mockResolvedValue(checkpoint()); m.records.mockResolvedValue([]); m.queryRaw.mockResolvedValue([]); m.outline.mockResolvedValue([]); m.sources.mockResolvedValue([]); m.lock.mockResolvedValue({ count: 1 }); m.bible.mockResolvedValue({ content: bible }); m.chapter.mockResolvedValue(null); });
 describe("memory identities and projection", () => {
   it("retains stable identity while state changes, for every category", () => {
     expect(memoryKey("characters", { name: " 沈言 ", current_goal: "新目标" })).toBe(memoryKey("characters", { name: "沈言" }));
@@ -73,18 +73,57 @@ describe("snapshot refresh and temporal retrieval", () => {
     await expect(ensureStoryMemory("n", bible, new Date(1))).rejects.toThrow("内容已改变");
   });
   it("loads a baseline from a legacy Bible and returns the bounded memory view", async () => { m.checkpoint.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValue(checkpoint()); const view = await loadStoryMemory("n", { content: bible as unknown as Prisma.JsonValue, updated_at: new Date(1) }, 1); expect(view.state).toEqual({}); expect(m.saveCheckpoint).toHaveBeenCalled(); });
-  it("uses temporal bounds and retrieves old mandatory targets separately", async () => {
+  it("populates entity_refs on synced entries including single-char active constraints", async () => {
+    const vocab = extractEntityVocabulary(bible);
+    expect(vocab.characterNames).toEqual(expect.arrayContaining(["沈言", "几"]));
+    const created: Array<{ category: string; entity_refs: string[] }> = [];
+    m.create.mockImplementationOnce(async ({ data }: { data: Array<{ category: string; entity_refs: string[] }> }) => {
+      created.push(...data);
+      return { count: data.length };
+    });
+    await sync({
+      ...bible,
+      story_state: {
+        characters: [{ name: "沈言", current_location: "柴饦峰" }],
+        relationships: [{ from: "沈言", to: "蒋阶", status: "敌对" }],
+        active_constraints: [{ fact: "几暗中守护沈言", established_in: 1, validity: "permanent" }],
+      },
+    } as Parameters<typeof syncStoryMemory>[2]);
+    expect(created.find((r) => r.category === "characters")?.entity_refs).toEqual(["柴饦峰", "沈言"]);
+    expect(created.find((r) => r.category === "relationships")?.entity_refs).toEqual(["沈言", "蒋阶"]);
+    expect(created.find((r) => r.category === "active_constraints")?.entity_refs).toEqual(["几", "沈言"]);
+  });
+  it("consolidates category reads into one window query and indexes cast constraints", async () => {
+    await readStoryMemory("n", 40);
+    expect(m.queryRaw).toHaveBeenCalledTimes(1);
+    expect(m.records).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    m.checkpoint.mockResolvedValue(checkpoint());
+    m.queryRaw.mockResolvedValue([]);
+    m.records.mockResolvedValue([]);
     await readStoryMemory("n", 40, [{ kind: "plot_threads", title: "旧案" }], ["沈言"]);
-    expect(m.records.mock.calls[0][0]).toMatchObject({ where: { valid_from_chapter: { lte: 40 }, OR: [{ valid_to_chapter: null }, { valid_to_chapter: { gt: 40 } }] }, take: 20 });
-    expect(m.records.mock.calls.at(-1)![0].where.AND[1].OR[0].memory_key).toBe(memoryKey("plot_threads", { title: "旧案" }));
+    expect(m.queryRaw).toHaveBeenCalledTimes(1);
+    const [strings, ...values] = m.queryRaw.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
+    expect(strings.join("")).toContain("ROW_NUMBER() OVER");
+    expect(strings.join("")).toContain("PARTITION BY category");
+    expect(values).toEqual(["n", 40, 40]);
+    expect(m.records).toHaveBeenCalledTimes(2);
+    expect(m.records.mock.calls[0][0].where.AND[1].OR).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ category: "active_constraints", entity_refs: { hasSome: ["沈言"] } }),
+        expect.objectContaining({ category: "active_constraints", entity_refs: { isEmpty: true }, value: { path: ["fact"], string_contains: "沈言" } }),
+      ]),
+    );
+    expect(m.records.mock.calls[1][0].where.AND[1].OR[0].memory_key).toBe(memoryKey("plot_threads", { title: "旧案" }));
   });
   it("excludes stale source versions and explicitly marks pre-backfill history unavailable", async () => {
-    m.checkpoint.mockResolvedValue(checkpoint({ baseline_chapter: 80 })); m.records.mockResolvedValueOnce([fact("characters", { name: "沈言" }, { source_chapter_id: "ch", source_chapter_version: 2 })]);
+    m.checkpoint.mockResolvedValue(checkpoint({ baseline_chapter: 80 })); m.queryRaw.mockResolvedValueOnce([fact("characters", { name: "沈言" }, { source_chapter_id: "ch", source_chapter_version: 2 })]);
     m.sources.mockResolvedValue([{ id: "ch", version: 3, status: "done" }]); const view = await readStoryMemory("n", 79);
     expect(view.stale_records).toBe(1); expect(view.state).toEqual({}); expect(view.historical_available).toBe(false);
   });
   it("keeps valid sources, ignores future entries, and sorts timeline chronologically", async () => {
-    m.records.mockResolvedValueOnce([fact("characters", { name: "沈言" }, { source_chapter_id: "ch", source_chapter_version: 2 }), fact("timeline", { chapter_index: 5, event: "后来" }, { id: "late" }), fact("timeline", { chapter_index: 3, event: "此前" }, { id: "early" }), fact("timeline", { chapter_index: 90, event: "未来" }, { id: "future" })]);
+    m.queryRaw.mockResolvedValueOnce([fact("characters", { name: "沈言" }, { source_chapter_id: "ch", source_chapter_version: 2 }), fact("timeline", { chapter_index: 5, event: "后来" }, { id: "late" }), fact("timeline", { chapter_index: 3, event: "此前" }, { id: "early" }), fact("timeline", { chapter_index: 90, event: "未来" }, { id: "future" })]);
     m.sources.mockResolvedValue([{ id: "ch", version: 2, status: "done" }]); const view = await readStoryMemory("n", 10);
     expect(view.state.timeline?.map(t => t.chapter_index)).toEqual([3, 5]); expect(view.records).toHaveLength(3); expect(view.stale_records).toBe(0);
   });
@@ -115,5 +154,52 @@ describe("duplicate entity entries (2026-10 第三轮跑批)", () => {
     await sync(dupState);
     const characterRows = created.filter((r) => r.category === "characters");
     expect(characterRows).toHaveLength(1);
+  });
+});
+
+describe("progressive Bible snapshot slimming", () => {
+  it("leaves compact bibles untouched", () => {
+    const small = {
+      ...bible,
+      story_state: {
+        characters: [{ name: "沈言", current_goal: "活着" }],
+        plot_threads: [{ id: "p-1", title: "旧案", status: "open" as const }],
+      },
+    };
+    expect(compactBibleCompatibilitySnapshot(small, 5)).toBe(small);
+  });
+
+  it("prunes stale resolved threads/foreshadowing and bounds minor entities while preserving core cast and current-chapter resolutions", () => {
+    const minorChars = Array.from({ length: 50 }, (_, i) => ({ name: `路人${i + 1}`, current_goal: "路过" }));
+    const bloated = {
+      ...bible,
+      story_state: {
+        characters: [{ name: "沈言", current_goal: "主线目标" }, ...minorChars],
+        locations: Array.from({ length: 50 }, (_, i) => ({ name: `地点${i + 1}` })),
+        items: Array.from({ length: 50 }, (_, i) => ({ name: `物品${i + 1}` })),
+        relationships: Array.from({ length: 50 }, (_, i) => ({ from: "甲", to: `乙${i + 1}`, status: "熟识" })),
+        plot_threads: [
+          { id: "p-old", title: "十多章前已完结线索", status: "resolved" as const, resolved_in: 10 },
+          { id: "p-open", title: "仍在推进", status: "open" as const, introduced_in: 2 },
+          { id: "p-now", title: "本章刚解决", status: "resolved" as const, resolved_in: 50 },
+        ],
+        foreshadowing: [
+          { id: "f-old", clue: "早期已回收伏笔", status: "resolved" as const, resolved_in: 5 },
+          { id: "f-active", clue: "长期伏笔", status: "planted" as const, introduced_in: 1 },
+          { id: "f-now", clue: "本章回收伏笔", status: "resolved" as const, resolved_in: 50 },
+        ],
+        active_constraints: [{ fact: "沈言右腕旧疤不可逆", established_in: 1, validity: "permanent" as const }],
+      },
+    };
+
+    const slimmed = compactBibleCompatibilitySnapshot(bloated, 50);
+    expect(slimmed.story_state?.characters?.some((c) => c.name === "沈言")).toBe(true);
+    expect(slimmed.story_state?.characters).toHaveLength(1 + BIBLE_SNAPSHOT_CAPS.maxMinorCharacters);
+    expect(slimmed.story_state?.locations).toHaveLength(BIBLE_SNAPSHOT_CAPS.maxLocations);
+    expect(slimmed.story_state?.items).toHaveLength(BIBLE_SNAPSHOT_CAPS.maxItems);
+    expect(slimmed.story_state?.relationships).toHaveLength(BIBLE_SNAPSHOT_CAPS.maxRelationships);
+    expect(slimmed.story_state?.plot_threads?.map((p) => p.id)).toEqual(["p-open", "p-now"]);
+    expect(slimmed.story_state?.foreshadowing?.map((f) => f.id)).toEqual(["f-active", "f-now"]);
+    expect(slimmed.story_state?.active_constraints).toHaveLength(1);
   });
 });

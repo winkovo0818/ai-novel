@@ -173,7 +173,8 @@ model StoryMemoryCheckpoint {
 }
 
 /// Versioned facts, including events that have left the short Bible window.
-/// A partial unique index in SQL enforces one open version per fact key.
+/// SQL migration enforces one open version per fact key (`StoryMemoryRecord_one_current_version`)
+/// and a GIN index (`StoryMemoryRecord_entity_refs_gin_idx`) on `entity_refs`.
 model StoryMemoryRecord {
   id String @id @default(uuid())
   novel_id String
@@ -189,6 +190,7 @@ model StoryMemoryRecord {
   source_chapter_id String?
   source_chapter_version Int?
   source_bible_updated_at DateTime
+  entity_refs String[] @default([])
   created_at DateTime @default(now())
 
   @@unique([novel_id, category, memory_key, revision])
@@ -551,9 +553,10 @@ model ModerationAudit {
 model BackgroundJob {
   id          String    @id @default(uuid())
   novel_id    String
-  type        String    // summarize_chapter | index_chapter | refresh_summaries
+  type        String    // summarize_chapter | index_chapter | refresh_summaries | generate_chapter | plan_outline | backfill_state | judge_chapter
   payload     Json
   status      String    @default("pending") // pending | running | done | failed
+  priority    Int       @default(0)
   attempts    Int       @default(0)
   last_error  String?
   created_at  DateTime  @default(now())
@@ -567,6 +570,7 @@ model BackgroundJob {
   @@index([status, created_at])
   @@index([type, status])
   @@index([status, available_at, created_at])
+  @@index([status, available_at, priority(sort: Desc), created_at])
 }
 
 /// Resumable chapter-draft SSE sessions.

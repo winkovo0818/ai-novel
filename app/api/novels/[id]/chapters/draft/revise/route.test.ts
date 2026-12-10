@@ -265,4 +265,39 @@ describe("POST /api/novels/[id]/chapters/draft/revise", () => {
     expect(response.status).toBe(404);
     expect(json.error.code).toBe("NOVEL_NOT_FOUND");
   });
+
+  it("queries only bounded preceding chapters", async () => {
+    chatCompletionWithRetry.mockResolvedValue({
+      content: "修订后正文。",
+      tokenIn: 10,
+      tokenOut: 10,
+      costCny: 0,
+      tookMs: 5,
+      model: "deepseek-chat",
+    });
+
+    const { POST } = await import("./route");
+    await POST(
+      new Request("http://localhost/api/novels/novel-1/chapters/draft/revise", {
+        method: "POST",
+        body: JSON.stringify({
+          chapter_index: 6,
+          content: "原正文。",
+          issues: [{ type: "timeline", severity: "major", description: "缺少过渡" }],
+        }),
+      }),
+      { params: Promise.resolve({ id: "novel-1" }) },
+    );
+
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          chapters: expect.objectContaining({
+            where: { chapter_index: { lt: 6 }, content: { not: "" } },
+            take: 20,
+          }),
+        }),
+      }),
+    );
+  });
 });

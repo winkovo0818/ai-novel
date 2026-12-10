@@ -75,6 +75,11 @@ export interface RetrievedMemoryExplanation {
   timeDecay?: number;
   importance?: number;
   matchedKeywords?: string[];
+  feedbackHelpful?: number;
+  feedbackIrrelevant?: number;
+  feedbackFactor?: number;
+  lexicalScore?: number;
+  retrievalChannels?: Array<"vector" | "lexical">;
 }
 
 export interface RetrievedMemory {

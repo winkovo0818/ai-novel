@@ -104,9 +104,15 @@ export function cancel(runId: string): Promise<NovelGenerationRun> {
   return update(runId, { status: "cancelled", pause_reason: null, resume_after: null });
 }
 
-export async function markNeedsReview(runId: string, reason: string): Promise<NovelGenerationRun> {
-  await prisma.novelGenerationRun.updateMany({ where: { id: runId, status: { in: ["running", "planning"] } },
-    data: { status: "needs_review", last_error: reason, pause_reason: null, resume_after: null } });
+export async function markNeedsReview(
+  runId: string,
+  reason: string,
+  pauseReason: string | null = null,
+): Promise<NovelGenerationRun> {
+  await prisma.novelGenerationRun.updateMany({
+    where: { id: runId, status: { in: ["running", "planning"] } },
+    data: { status: "needs_review", last_error: reason, pause_reason: pauseReason, resume_after: null },
+  });
   return prisma.novelGenerationRun.findUniqueOrThrow({ where: { id: runId } });
 }
 

@@ -11,6 +11,7 @@ import { streamChatCompletionWithRetry } from "@/lib/llm/client";
 import { buildChapterPrompt } from "@/lib/llm/prompts/chapter";
 import { cleanupWriterOutputSegment } from "@/lib/llm/writerOutputCleanup";
 import { assembleChapterContext } from "@/lib/agent/chapterContextAssembly";
+import { hasLaterChapterContent, recentChaptersInclude } from "@/lib/agent/chapterContextQuery";
 import {
   completeDraftSession,
   createDraftBufferFlusher,
@@ -50,7 +51,7 @@ export async function POST(request: Request, context: RouteContext) {
     where: { id },
     include: {
       bible: true,
-      chapters: { orderBy: { chapter_index: "asc" }, include: { summary: true } },
+      chapters: recentChaptersInclude(parsed.data.chapter_index),
       volume_summaries: { orderBy: { volume_index: "asc" } },
       novel_summary: true,
     },
@@ -104,6 +105,7 @@ export async function POST(request: Request, context: RouteContext) {
     return jsonError("INVALID_INPUT", "Novel Bible or profile is invalid", false, 400);
   }
 
+  const laterContent = await hasLaterChapterContent(id, input.chapter_index);
   const { context: chapterContext, retrieval: retrievalResult } = await assembleChapterContext({
     novelId: id,
     bible: bible.data,
@@ -112,6 +114,7 @@ export async function POST(request: Request, context: RouteContext) {
     novelSummary: novel.novel_summary?.summary,
     volumeSummaries: novel.volume_summaries,
     beatSheet: input.beat_sheet,
+    hasLaterContent: laterContent,
   });
   const retrievalStatus = retrievalResult.status;
 

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { adminGuardResponse } from "@/lib/auth/admin";
 import { LlmModelPatchSchema } from "@/lib/validation/llmModel";
 import { encryptApiKey, maskApiKey } from "@/lib/llm/encryption";
+import { invalidateModelConfigCache } from "@/lib/llm/client";
 import { getCurrentUser } from "@/lib/auth/session";
 import { changedFields, recordAdminAudit } from "@/lib/admin/audit";
 
@@ -56,6 +57,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   if (is_enabled !== undefined) data.is_enabled = is_enabled;
 
   const llmModel = await prisma.llmModel.update({ where: { id }, data });
+  invalidateModelConfigCache();
   const actor = await getCurrentUser();
   await recordAdminAudit({
     actorUserId: actor?.id ?? null,
@@ -76,6 +78,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
 
   const { id } = await context.params;
   await prisma.llmModel.delete({ where: { id } });
+  invalidateModelConfigCache();
   const actor = await getCurrentUser();
   await recordAdminAudit({
     actorUserId: actor?.id ?? null,

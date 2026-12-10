@@ -215,4 +215,29 @@ describe("POST /api/novels/[id]/chapters/outline", () => {
     );
     expect(res.status).toBe(500);
   });
+
+  it("queries only bounded preceding chapters", async () => {
+    chatCompletionWithRetry.mockResolvedValue({
+      content: JSON.stringify({ beats: [{ beat: 1, scene: "开篇", purpose: "推进" }] }),
+    });
+    const { POST } = await import("./route");
+    await POST(
+      new Request("http://localhost/api/novels/novel-1/chapters/outline", {
+        method: "POST",
+        body: JSON.stringify(validBody),
+      }),
+      { params: Promise.resolve({ id: "novel-1" }) } as never,
+    );
+
+    expect(novelFindUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          chapters: expect.objectContaining({
+            where: { chapter_index: { lt: 2 }, content: { not: "" } },
+            take: 20,
+          }),
+        }),
+      }),
+    );
+  });
 });
