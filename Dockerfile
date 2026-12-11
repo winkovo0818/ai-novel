@@ -1,4 +1,5 @@
 FROM node:22-alpine AS base
+RUN apk add --no-cache openssl
 
 FROM base AS deps
 WORKDIR /app
@@ -12,6 +13,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV DOCKER_BUILD=1
+ENV NODE_OPTIONS=--max-old-space-size=1536
 RUN mkdir -p public && printf 'export default { output: "standalone" };\n' > next.config.mjs && npm run build
 
 FROM base AS runner
@@ -37,5 +39,6 @@ USER nextjs
 EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
+ENV AUTH_TRUST_HOST=true
 
 CMD ["node", "server.js"]
