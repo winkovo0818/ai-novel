@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 
+import { Select } from "@/components/ui/Select";
 import {
   AUTOPILOT_GENRE_OPTIONS,
   AUTOPILOT_IDEA_EXAMPLES,
@@ -420,8 +421,9 @@ export function AutopilotLaunchClient({
                   <label htmlFor="autopilot-genre-main" className="block text-xs font-semibold text-text-secondary mb-1.5">
                     作品主类
                   </label>
-                  <select
+                  <Select
                     id="autopilot-genre-main"
+                    fullWidth
                     value={genreMain}
                     onChange={(event) => {
                       const next = event.target.value as AutopilotGenreMain;
@@ -429,14 +431,13 @@ export function AutopilotLaunchClient({
                       const nextMeta = AUTOPILOT_GENRE_OPTIONS.find((item) => item.value === next);
                       if (nextMeta?.subPresets[0]) setGenreSub(nextMeta.subPresets[0]);
                     }}
-                    className="w-full rounded-lg border border-border-strong/70 bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-accent-bright/40"
                   >
                     {AUTOPILOT_GENRE_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
                 <div>
@@ -528,33 +529,33 @@ export function AutopilotLaunchClient({
                     <label htmlFor="autopilot-revision-rounds" className="block text-xs font-semibold text-text-secondary mb-1.5">
                       单章内修轮次
                     </label>
-                    <select
+                    <Select
                       id="autopilot-revision-rounds"
+                      fullWidth
                       value={revisionRounds}
                       onChange={(event) => setRevisionRounds(Number(event.target.value))}
-                      className="w-full rounded-lg border border-border-strong/70 bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-accent-bright/40"
                     >
                       <option value={0}>0 轮（极速）</option>
                       <option value={1}>1 轮</option>
                       <option value={2}>2 轮（默认）</option>
                       <option value={3}>3 轮（精细）</option>
-                    </select>
+                    </Select>
                   </div>
 
                   <div>
                     <label htmlFor="autopilot-judge-mode" className="block text-xs font-semibold text-text-secondary mb-1.5">
                       Judge 宏观审稿
                     </label>
-                    <select
+                    <Select
                       id="autopilot-judge-mode"
+                      fullWidth
                       value={judgeMode}
                       onChange={(event) => setJudgeMode(event.target.value as "shadow" | "enforce" | "off")}
-                      className="w-full rounded-lg border border-border-strong/70 bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-accent-bright/40"
                     >
                       <option value="shadow">记录评分（默认）</option>
                       <option value="enforce">严格纠偏</option>
                       <option value="off">关闭</option>
-                    </select>
+                    </Select>
                   </div>
                 </div>
               </div>

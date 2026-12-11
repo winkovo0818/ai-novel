@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Select } from "@/components/ui/Select";
 import { ErrorState } from "@/components/ui/StatusStates";
 
 interface CallRow {
@@ -253,32 +254,24 @@ export default function AiCallsPage() {
         {/* Filter & Table Area */}
         {!error && <section className="card !p-0 overflow-hidden bg-surface border-border-subtle">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-7 border-b border-border-subtle bg-paper-soft">
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="relative">
-                <select
-                  value={route}
-                  onChange={(e) => { setRoute(e.target.value); setPage(1); }}
-                  className="appearance-none bg-surface border border-border-strong rounded-xl px-5 py-2.5 pr-12 text-sm font-bold text-text-primary focus:ring-2 focus:ring-accent/20 transition-all shadow-sm"
-                >
-                  {ROUTES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-                </select>
-                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-text-dim">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-                </div>
-              </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Select
+                sizeVariant="compact"
+                aria-label="按路由筛选"
+                value={route}
+                onChange={(e) => { setRoute(e.target.value); setPage(1); }}
+              >
+                {ROUTES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+              </Select>
 
-              <div className="relative">
-                <select
-                  value={status}
-                  onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-                  className="appearance-none bg-surface border border-border-strong rounded-xl px-5 py-2.5 pr-12 text-sm font-bold text-text-primary focus:ring-2 focus:ring-accent/20 transition-all shadow-sm"
-                >
-                  {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                </select>
-                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-text-dim">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-                </div>
-              </div>
+              <Select
+                sizeVariant="compact"
+                aria-label="按状态筛选"
+                value={status}
+                onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+              >
+                {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </Select>
             </div>
 
             <div className="flex items-center gap-2 text-xs font-bold text-text-muted">

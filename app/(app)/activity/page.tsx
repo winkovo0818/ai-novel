@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Select } from "@/components/ui/Select";
 import { LoadingState, ErrorState, EmptyState } from "@/components/ui/StatusStates";
 import { formatDate } from "@/lib/format/datetime";
 
@@ -464,27 +465,27 @@ export default function ActivityPage() {
                     <p className="text-xs text-text-muted mt-0.5">展示最近 {data.records.length} 条记录，点击行可查看详情</p>
                   </div>
                   <div className="flex flex-wrap gap-2.5">
-                    <select
+                    <Select
+                      sizeVariant="compact"
                       aria-label="按 Agent 筛选"
                       value={filterAgent}
                       onChange={(event) => setFilterAgent(event.target.value)}
-                      className="rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-heading focus:border-accent-bright/65 focus:ring-2 focus:ring-accent-bright/15 focus:outline-none transition"
                     >
                       <option value="all">全部 Agent</option>
                       {Object.entries(agentLabels).map(([key, label]) => (
                         <option key={key} value={key}>{label}</option>
                       ))}
-                    </select>
-                    <select
+                    </Select>
+                    <Select
+                      sizeVariant="compact"
                       aria-label="按状态筛选"
                       value={filterStatus}
                       onChange={(event) => setFilterStatus(event.target.value)}
-                      className="rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-heading focus:border-accent-bright/65 focus:ring-2 focus:ring-accent-bright/15 focus:outline-none transition"
                     >
                       <option value="all">全部状态</option>
                       <option value="ok">成功</option>
                       <option value="err">失败</option>
-                    </select>
+                    </Select>
                   </div>
                 </div>
 

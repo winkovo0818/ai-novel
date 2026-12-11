@@ -261,6 +261,68 @@
     box-shadow: inset 0 1px 2px rgba(55, 43, 30, 0.05);
   }
 
+  .paper-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: none;
+    cursor: pointer;
+  }
+
+  @supports (appearance: base-select) {
+    .paper-select,
+    .paper-select::picker(select) {
+      appearance: base-select;
+    }
+
+    .paper-select {
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+    }
+
+    .paper-select::picker-icon {
+      display: none;
+    }
+
+    .paper-select::picker(select) {
+      background-color: var(--color-surface);
+      color: var(--color-text-primary);
+      border: 1px solid var(--color-border-strong);
+      border-radius: 14px;
+      padding: 6px;
+      margin-top: 6px;
+      box-shadow: var(--shadow-lg);
+      min-width: anchor-size(width);
+    }
+
+    .paper-select option {
+      padding: 8px 12px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--color-text-primary);
+      cursor: pointer;
+      gap: 8px;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .paper-select option:hover,
+    .paper-select option:focus-visible {
+      background-color: var(--color-paper-soft);
+    }
+
+    .paper-select option:checked {
+      background-color: var(--color-secondary);
+      color: var(--color-heading);
+      font-weight: 600;
+    }
+
+    .paper-select option::checkmark {
+      color: var(--color-accent);
+      font-weight: 700;
+    }
+  }
+
   /* Custom Scrollbar - Warm Ink Style */
   .custom-scrollbar::-webkit-scrollbar {
     width: 4px;

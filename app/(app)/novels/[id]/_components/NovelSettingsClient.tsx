@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Select } from "@/components/ui/Select";
 import { NovelSectionHeader } from "./NovelSectionHeader";
 
 const GENRE_MAIN_OPTIONS = [
@@ -265,17 +266,18 @@ function SelectField({
   return (
     <div className="flex flex-col gap-1.5">
       <label className="text-xs font-semibold text-heading">{label}</label>
-      <select
+      <Select
+        fullWidth
+        surface="paper-soft"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="rounded-xl border border-border-subtle bg-paper-soft px-4 py-2.5 text-sm text-heading focus:bg-surface focus:outline-none focus:border-accent-bright/65 focus:ring-2 focus:ring-accent-bright/15 transition"
       >
         {options.map((opt) => (
           <option key={opt.value} value={opt.value}>
             {opt.label}
           </option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }
