@@ -49,7 +49,7 @@ export function EditorSidebar({
   }
 
   return (
-    <div className="flex h-full flex-col bg-white/90">
+    <div className="flex h-full flex-col bg-paper-soft">
       <div className="editor-sidebar-header border-b border-border-subtle px-4 py-4">
         <div className="mb-3 flex items-start gap-2">
           <h2 className="min-w-0 flex-1 truncate font-serif text-[19px] leading-tight text-text-primary" title={title}>{title}</h2>
@@ -69,14 +69,14 @@ export function EditorSidebar({
         </div>
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5">
-            <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.4)]" />
-            <span className="text-[10px] font-bold text-text-dim uppercase tracking-wider">
+            <div className="h-1.5 w-1.5 rounded-full bg-[#597a45]" />
+            <span className="text-[10px] font-bold text-text-dim tracking-wider">
               存 {savedCount}/{totalChapters}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <div className="h-1.5 w-1.5 rounded-full bg-accent-bright shadow-[0_0_6px_rgba(184,116,34,0.45)]" />
-            <span className="text-[10px] font-bold text-text-dim uppercase tracking-wider">
+            <div className="h-1.5 w-1.5 rounded-full bg-accent-bright" />
+            <span className="text-[10px] font-bold text-text-dim tracking-wider">
               完 {doneCount}
             </span>
           </div>
@@ -85,14 +85,14 @@ export function EditorSidebar({
 
       <nav className="custom-scrollbar flex-1 overflow-y-auto px-3 py-2">
         <div className="space-y-1">
-          <div className="px-2 py-2 text-[10px] font-bold uppercase tracking-[0.22em] text-text-dim/70">Manuscript</div>
+          <div className="px-2 py-2 text-[10px] font-bold tracking-[0.16em] text-text-dim/80">章节目录</div>
           {volumes.flatMap((volume, volumeIdx) => [
             volumes.length > 1 ? (
               <div
                 key={`vol-${volumeIdx}`}
-                className="mt-3 border-t border-border-subtle/60 px-2 pb-2 pt-4 text-[10px] font-bold uppercase tracking-[0.18em] text-primary first:mt-0 first:border-none"
+                className="mt-3 border-t border-border-subtle/60 px-2 pb-2 pt-4 text-[10px] font-bold tracking-[0.14em] text-accent first:mt-0 first:border-none"
               >
-                VOL {volumeIdx + 1} · {volume.name}
+                第 {volumeIdx + 1} 卷 · {volume.name}
               </div>
             ) : null,
             ...volume.chapters.map((chapter) => {
@@ -104,7 +104,7 @@ export function EditorSidebar({
                 className={`editor-chapter-item group w-full rounded-xl px-3 py-2.5 text-left transition duration-200 ${
                   isSelected
                     ? "is-selected"
-                    : "hover:bg-white/70"
+                    : "hover:bg-surface/75"
                 }`}
                 disabled={isBusy}
                 onClick={() => onSelectChapter(chapter.index)}
@@ -114,8 +114,8 @@ export function EditorSidebar({
                     {String(chapter.index).padStart(2, "0")}
                   </span>
                   {draft && (
-                    <div className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[8px] font-bold uppercase ${draft.status === "done" ? "bg-emerald-500/10 text-emerald-600" : "bg-primary/10 text-primary"}`}>
-                       {draft.status === "done" ? "Done" : "Draft"}
+                    <div className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-bold ${draft.status === "done" ? "bg-[#eef4ea] text-[#3d5f47]" : "bg-accent/10 text-accent"}`}>
+                       {draft.status === "done" ? "已定稿" : "草稿"}
                     </div>
                   )}
                 </div>
@@ -134,9 +134,9 @@ export function EditorSidebar({
         </div>
       </nav>
 
-      <div className="border-t border-border-subtle bg-white p-3">
+      <div className="border-t border-border-subtle bg-paper-soft p-3">
         <button
-          className="group flex w-full items-center justify-center gap-2 rounded-full bg-text-primary py-3 text-[12px] font-bold text-white shadow-md shadow-primary/10 transition-all hover:bg-primary-hover active:scale-[0.98]"
+          className="group flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 text-[12px] font-bold text-[#fffdf8] shadow-md transition-all hover:bg-primary-hover active:scale-[0.98]"
           onClick={() => setView("bible")}
         >
           <svg aria-hidden="true" className="w-4 h-4 group-hover:rotate-12 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">

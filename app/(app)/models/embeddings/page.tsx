@@ -26,11 +26,11 @@ export default function EmbeddingsPage() {
 
   if (admin.forbidden) {
     return (
-      <div className="flex-1 overflow-y-auto bg-secondary/30 custom-scrollbar">
+      <div className="flex-1 overflow-y-auto bg-background custom-scrollbar">
         <div className="p-8 md:p-12 lg:p-16 max-w-3xl mx-auto min-h-full pb-24">
           <PageHeader title="Embedding 节点" description="该模块仅对管理员开放。" />
-          <div className="card bg-white mt-8 border-red-100 p-8 shadow-premium text-center">
-            <div className="h-16 w-16 bg-red-100 rounded-3xl flex items-center justify-center text-red-600 mx-auto mb-6">
+          <div className="card bg-surface mt-8 border-[#b65d4c]/30 p-8 text-center">
+            <div className="h-16 w-16 bg-[#f9efec] rounded-[22px] flex items-center justify-center text-[#8d3c30] mx-auto mb-6">
               <svg aria-hidden="true" className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </svg>
@@ -46,7 +46,7 @@ export default function EmbeddingsPage() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-secondary/30 custom-scrollbar">
+    <div className="flex-1 overflow-y-auto bg-background custom-scrollbar">
       <div className="p-8 md:p-12 lg:p-16 max-w-6xl mx-auto min-h-full pb-32">
         <PageHeader
           title="Embedding 节点"
@@ -54,7 +54,7 @@ export default function EmbeddingsPage() {
           actions={
             <button
               onClick={() => (admin.showForm ? admin.handleCancelForm() : admin.setShowForm(true))}
-              className={admin.showForm ? "btn-secondary rounded-xl" : "btn-primary shadow-premium rounded-xl px-6"}
+              className={admin.showForm ? "btn-secondary rounded-xl" : "btn-primary rounded-xl px-6"}
             >
               <div className="flex items-center gap-2">
                 {admin.showForm ? (
@@ -75,10 +75,10 @@ export default function EmbeddingsPage() {
         <ModelsTabs />
 
         {admin.showForm && (
-          <div className="mt-12 animate-fade-in">
-            <form onSubmit={admin.handleSubmit} className="card bg-white border-primary/20 shadow-premium p-8 rounded-3xl">
-              <div className="flex items-center gap-4 mb-10 border-b border-border-subtle pb-6">
-                <div className="h-10 w-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-sm">
+          <div className="mt-10">
+            <form onSubmit={admin.handleSubmit} className="card bg-surface border-accent/25 p-8 rounded-[22px]">
+              <div className="flex items-center gap-4 mb-8 border-b border-border-subtle pb-6">
+                <div className="h-10 w-10 rounded-2xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent">
                   <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7h16M4 12h8m-8 5h16" />
                   </svg>
@@ -87,33 +87,33 @@ export default function EmbeddingsPage() {
                   <h3 className="text-xl font-bold text-text-primary">
                     {admin.editingId ? "编辑 Embedding 配置" : "新增 Embedding 配置"}
                   </h3>
-                  <span className="text-[10px] font-bold text-text-dim uppercase tracking-wider">Embedding Configuration · 1024-dim only</span>
+                  <span className="text-[11px] font-medium text-text-dim">向量配置 · 仅支持 1024 维</span>
                 </div>
               </div>
 
               <div className="grid gap-8 md:grid-cols-2">
                 <div className="grid gap-3">
-                  <label className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim">节点名称 / LABEL</label>
+                  <label className="text-[11px] font-bold tracking-[0.12em] text-text-dim">节点名称</label>
                   <input required value={admin.form.name} onChange={(e) => admin.setForm({ ...admin.form, name: e.target.value })} className="input-base" placeholder="例如：BGE_M3_PRIMARY" />
                 </div>
                 <div className="grid gap-3">
-                  <label className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim">模型 ID / IDENTIFIER</label>
+                  <label className="text-[11px] font-bold tracking-[0.12em] text-text-dim">模型名称</label>
                   <input required value={admin.form.model} onChange={(e) => admin.setForm({ ...admin.form, model: e.target.value })} className="input-base" placeholder="BAAI/bge-m3" />
                 </div>
                 <div className="grid gap-3">
-                  <label className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim">供应商 / PROVIDER</label>
+                  <label className="text-[11px] font-bold tracking-[0.12em] text-text-dim">提供商</label>
                   <input required value={admin.form.provider} onChange={(e) => admin.setForm({ ...admin.form, provider: e.target.value })} className="input-base" placeholder="edgefn" />
                 </div>
                 <div className="grid gap-3">
-                  <label className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim">API 终端 / ENDPOINT</label>
+                  <label className="text-[11px] font-bold tracking-[0.12em] text-text-dim">接口地址</label>
                   <input required value={admin.form.base_url} onChange={(e) => admin.setForm({ ...admin.form, base_url: e.target.value })} className="input-base" placeholder="https://api.edgefn.net/v1" />
                 </div>
                 <div className="md:col-span-2 grid gap-3">
-                  <label className="text-[11px] font-bold uppercase tracking-[0.2em] text-text-dim">访问令牌 / ACCESS_TOKEN</label>
+                  <label className="text-[11px] font-bold tracking-[0.12em] text-text-dim">访问令牌</label>
                   <input required type="password" value={admin.form.api_key} onChange={(e) => admin.setForm({ ...admin.form, api_key: e.target.value })} className="input-base" placeholder="sk-••••••••••••••••••••••••" />
                 </div>
-                <div className="md:col-span-2 flex items-center gap-4 p-5 bg-secondary/50 rounded-2xl border border-border-subtle shadow-inner">
-                  <input type="checkbox" id="emb_is_default" checked={admin.form.is_default} onChange={(e) => admin.setForm({ ...admin.form, is_default: e.target.checked })} className="h-5 w-5 border-border-strong rounded-lg text-primary focus:ring-primary/20" />
+                <div className="md:col-span-2 flex items-center gap-4 p-5 bg-paper-soft rounded-2xl border border-border-subtle">
+                  <input type="checkbox" id="emb_is_default" checked={admin.form.is_default} onChange={(e) => admin.setForm({ ...admin.form, is_default: e.target.checked })} className="h-5 w-5 border-border-strong rounded-lg text-accent focus:ring-accent/20" />
                   <div className="flex flex-col">
                     <label htmlFor="emb_is_default" className="text-sm font-bold text-text-primary">设为默认 Embedding 模型</label>
                     <p className="text-[11px] text-text-muted mt-0.5">勾选后会取消其他配置的默认标记。同一时刻只允许一个默认 Embedding 配置。</p>
@@ -122,14 +122,14 @@ export default function EmbeddingsPage() {
               </div>
 
               {admin.error && (
-                <div className="mt-8 p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3 animate-slide-in">
-                  <div className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-                  <p className="text-[11px] font-bold text-red-700 uppercase tracking-widest">配置保存失败: {admin.error}</p>
+                <div className="mt-8 p-4 bg-[#f9efec] border border-[#b65d4c]/30 rounded-2xl flex items-center gap-3">
+                  <div className="h-2 w-2 rounded-full bg-[#b65d4c]" />
+                  <p className="text-[12px] font-bold text-[#8d3c30]">配置保存失败: {admin.error}</p>
                 </div>
               )}
 
               <div className="mt-10 pt-8 border-t border-border-subtle flex gap-4">
-                <button type="submit" className="btn-primary px-10 py-3 rounded-2xl shadow-xl shadow-primary/20 active:scale-95 transition">
+                <button type="submit" className="btn-primary px-10 py-3 rounded-2xl active:scale-95 transition">
                   {admin.editingId ? "保存配置更改" : "保存新配置"}
                 </button>
                 <button type="button" onClick={admin.handleCancelForm} className="btn-secondary px-8 py-3 rounded-2xl">取消</button>
@@ -148,46 +148,46 @@ export default function EmbeddingsPage() {
               title="尚未配置 Embedding 模型"
               description="未配置时系统会 fallback 到 EDGEFN_API_KEY env。建议至少保存一个配置以便后续切换 provider。"
               action={
-                <button onClick={() => admin.setShowForm(true)} className="btn-primary h-12 px-12 text-sm shadow-xl rounded-2xl">
+                <button onClick={() => admin.setShowForm(true)} className="btn-primary h-12 px-12 text-sm rounded-2xl">
                   添加首个配置
                 </button>
               }
             />
           ) : (
-            <div className="grid gap-6 animate-fade-in-up">
+            <div className="grid gap-5">
               {admin.models.map((model) => (
-                <div key={model.id} className="card bg-white p-8 rounded-3xl border border-border-subtle hover:border-primary/30 shadow-sm hover:shadow-premium transition duration-300 group flex flex-col md:flex-row md:items-center justify-between gap-8">
+                <div key={model.id} className="card bg-surface p-7 rounded-[22px] border border-border-subtle hover:border-accent-bright/45 transition duration-300 group flex flex-col md:flex-row md:items-center justify-between gap-8">
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-4 mb-4">
-                      <div className={`h-2.5 w-2.5 rounded-full ${model.is_enabled ? "bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]" : "bg-text-dim"} transition`} />
-                      <h3 className="text-xl font-bold text-text-primary truncate group-hover:text-primary transition-colors">{model.name}</h3>
+                    <div className="flex items-center gap-3.5 mb-4">
+                      <div className={`h-2.5 w-2.5 rounded-full ${model.is_enabled ? "bg-[#597a45]" : "bg-border-strong"} transition`} />
+                      <h3 className="text-xl font-bold text-text-primary truncate group-hover:text-accent transition-colors">{model.name}</h3>
                       {model.is_default && (
-                        <span className="px-2.5 py-1 bg-primary text-white text-[9px] font-bold rounded-lg shadow-sm uppercase tracking-widest ring-4 ring-primary/10">Default</span>
+                        <span className="px-2.5 py-1 bg-accent/12 text-accent border border-accent/25 text-[10px] font-bold rounded-lg tracking-wider">默认节点</span>
                       )}
-                      <span className="px-2.5 py-1 bg-secondary text-text-secondary text-[9px] font-bold rounded-lg uppercase tracking-widest">{model.dim}-dim</span>
+                      <span className="px-2.5 py-1 bg-paper-soft border border-border-subtle text-text-secondary text-[10px] font-bold rounded-lg">{model.dim} 维</span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-y-3 gap-x-8 text-[11px] font-bold text-text-dim uppercase tracking-wider">
-                      <span className="flex items-center gap-2.5 bg-secondary/50 px-3 py-1.5 rounded-xl border border-border-subtle shadow-inner">
+                    <div className="flex flex-wrap items-center gap-y-3 gap-x-6 text-[11px] font-semibold text-text-dim">
+                      <span className="flex items-center gap-2 bg-paper-soft px-3 py-1.5 rounded-xl border border-border-subtle">
                         {model.provider} · {model.model}
                       </span>
-                      <span className="flex items-center gap-2.5 truncate max-w-[320px] opacity-70">{model.base_url}</span>
+                      <span className="flex items-center gap-2 truncate max-w-[340px]">{model.base_url}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 border-t md:border-t-0 pt-6 md:pt-0 border-border-subtle">
-                    <button onClick={() => admin.handleStartEdit(model)} className="btn-secondary !px-5 !py-2.5 text-[11px] rounded-xl hover:bg-white shadow-sm font-bold">
+                    <button onClick={() => admin.handleStartEdit(model)} className="btn-secondary !px-5 !py-2.5 text-[11px] rounded-xl font-bold">
                       编辑配置
                     </button>
                     <button
                       onClick={() => admin.handleToggleEnabled(model)}
-                      className={`px-5 py-2.5 text-[11px] font-bold rounded-xl border transition duration-300 shadow-sm ${
+                      className={`px-5 py-2.5 text-[11px] font-bold rounded-xl border transition duration-300 ${
                         model.is_enabled
-                          ? "bg-white border-border-strong text-text-dim hover:bg-secondary hover:text-text-primary"
-                          : "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                          ? "bg-paper-soft border-border-strong text-text-secondary hover:bg-secondary hover:text-text-primary"
+                          : "bg-[#eef4ea] border-[#597a45]/30 text-[#3d5f47] hover:bg-[#e5efe0]"
                       }`}
                     >
                       {model.is_enabled ? "设为离线" : "恢复在线"}
                     </button>
-                    <button onClick={() => admin.handleDelete(model.id, model.name)} className="p-2.5 text-text-dim hover:text-red-500 hover:bg-red-50 rounded-xl transition group/del">
+                    <button onClick={() => admin.handleDelete(model.id, model.name)} className="p-2.5 text-text-dim hover:text-[#8d3c30] hover:bg-[#f9efec] rounded-xl transition group/del" aria-label={`删除 ${model.name}`}>
                       <svg aria-hidden="true" className="w-5 h-5 group-hover/del:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                       </svg>

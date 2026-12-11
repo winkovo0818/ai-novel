@@ -53,6 +53,17 @@ interface AIPanelProps {
 /*  Local revision actions                                             */
 /* ------------------------------------------------------------------ */
 
+const ROLE_LABELS: Record<string, string> = {
+  protagonist: "主角",
+  mentor: "导师",
+  antagonist: "反派",
+  ally: "伙伴",
+};
+
+function formatCharacterRole(role: string): string {
+  return ROLE_LABELS[role] ?? "配角";
+}
+
 const LOCAL_REVISION_ACTIONS: Array<{ operation: ChapterRevisionOperation; label: string }> = [
   { operation: "polish", label: "润色" },
   { operation: "humanize", label: "去AI味" },
@@ -234,7 +245,7 @@ export function AIPanel({
         {/* ---- header ---- */}
         <header className="editor-ai-header px-5 py-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-text-primary text-xs font-bold text-white shadow-sm">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-bold text-[#fffdf8] shadow-sm">
               墨
             </span>
             <div>
@@ -340,9 +351,9 @@ export function AIPanel({
               <Collapsible title={`活跃角色（${bible.characters.length} 位）`}>
                 <div className="space-y-2">
                   {bible.characters.slice(0, 5).map((char) => (
-                    <div key={char.name} className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white border border-border-subtle">
+                    <div key={char.name} className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-surface border border-border-subtle">
                       <span className="text-xs font-bold text-text-primary">{char.name}</span>
-                      <span className="text-[10px] text-text-dim uppercase">{char.role}</span>
+                      <span className="text-[10px] font-medium text-accent">{formatCharacterRole(char.role)}</span>
                       <span className="text-[10px] text-text-muted ml-auto truncate max-w-[120px]">{char.personality}</span>
                     </div>
                   ))}
@@ -390,8 +401,8 @@ export function AIPanel({
                       disabled={localRevisionDisabled}
                       className={`px-3.5 py-2 rounded-full text-[11px] font-bold border transition-all duration-200 ${
                         hasSelectedText && !localRevisionLoading
-                          ? "border-border-strong bg-white text-text-secondary hover:border-primary/30 hover:text-primary hover:bg-primary/[0.04] active:scale-95"
-                          : "border-border-subtle bg-secondary/30 text-text-dim cursor-not-allowed"
+                          ? "border-border-strong bg-surface text-text-secondary hover:border-accent-bright/50 hover:text-accent hover:bg-accent/5 active:scale-95"
+                          : "border-border-subtle bg-paper-soft text-text-dim cursor-not-allowed"
                       }`}
                     >
                       {action.label}
@@ -404,20 +415,20 @@ export function AIPanel({
                       disabled={localRevisionDisabled}
                       className={`px-3.5 py-2 rounded-full text-[11px] font-bold border transition-all duration-200 ${
                         hasSelectedText && !localRevisionLoading
-                          ? "border-border-strong bg-white text-text-dim hover:border-primary/30 hover:text-primary"
-                          : "border-border-subtle bg-secondary/30 text-text-dim cursor-not-allowed"
+                          ? "border-border-strong bg-surface text-text-dim hover:border-accent-bright/50 hover:text-accent"
+                          : "border-border-subtle bg-paper-soft text-text-dim cursor-not-allowed"
                       }`}
                     >
                       更多
                     </button>
-                    <div className="absolute bottom-full left-0 mb-1 w-36 bg-white border border-border-strong rounded-2xl shadow-lg p-1.5 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30">
+                    <div className="absolute bottom-full left-0 mb-1 w-36 bg-surface border border-border-strong rounded-2xl shadow-lg p-1.5 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30">
                       {LOCAL_REVISION_ACTIONS.filter((a) => !QUICK_ACTIONS.find((q) => q.operation === a.operation)).map((action) => (
                         <button
                           key={action.operation}
                           type="button"
                           onClick={() => onReviseSelection(action.operation)}
                           disabled={localRevisionDisabled}
-                          className="w-full text-left px-3 py-2 rounded-xl text-[11px] font-medium text-text-secondary hover:bg-secondary hover:text-text-primary transition disabled:opacity-30"
+                          className="w-full text-left px-3 py-2 rounded-xl text-[11px] font-medium text-text-secondary hover:bg-paper-soft hover:text-text-primary transition disabled:opacity-30"
                         >
                           {action.label}
                         </button>
@@ -434,9 +445,9 @@ export function AIPanel({
                   <button
                     onClick={onRunConsistency}
                     disabled={consistencyRunning}
-                    className="flex items-center gap-2 px-4 py-3 rounded-xl bg-white border border-border-subtle hover:border-primary/20 hover:bg-primary/[0.02] transition text-left disabled:opacity-40 group"
+                    className="flex items-center gap-2 px-4 py-3 rounded-xl bg-surface border border-border-subtle hover:border-accent-bright/45 hover:bg-paper-soft transition text-left disabled:opacity-40 group"
                   >
-                    <svg aria-hidden="true" className="w-4 h-4 text-text-dim group-hover:text-primary transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg aria-hidden="true" className="w-4 h-4 text-text-dim group-hover:text-accent transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                     </svg>
                     <div>
@@ -446,9 +457,9 @@ export function AIPanel({
                   <button
                     onClick={onGenerateStateDiff}
                     disabled={stateDiffLoading}
-                    className="flex items-center gap-2 px-4 py-3 rounded-xl bg-white border border-border-subtle hover:border-primary/20 hover:bg-primary/[0.02] transition text-left disabled:opacity-40 group"
+                    className="flex items-center gap-2 px-4 py-3 rounded-xl bg-surface border border-border-subtle hover:border-accent-bright/45 hover:bg-paper-soft transition text-left disabled:opacity-40 group"
                   >
-                    <svg aria-hidden="true" className="w-4 h-4 text-text-dim group-hover:text-primary transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg aria-hidden="true" className="w-4 h-4 text-text-dim group-hover:text-accent transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <div>
@@ -458,9 +469,9 @@ export function AIPanel({
                   <button
                     onClick={onDraftChapter}
                     disabled={isDrafting}
-                    className="flex items-center gap-2 px-4 py-3 rounded-xl bg-white border border-border-subtle hover:border-amber-200 hover:bg-amber-50/30 transition text-left disabled:opacity-40 group col-span-2"
+                    className="flex items-center gap-2 px-4 py-3 rounded-xl bg-surface border border-border-subtle hover:border-accent-bright/45 hover:bg-paper-soft transition text-left disabled:opacity-40 group col-span-2"
                   >
-                    <svg aria-hidden="true" className="w-4 h-4 text-amber-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg aria-hidden="true" className="w-4 h-4 text-accent shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                     </svg>
                     <div>
@@ -475,9 +486,9 @@ export function AIPanel({
               <Collapsible title={`活跃角色（${bible.characters.length} 位）`}>
                 <div className="space-y-2">
                   {bible.characters.slice(0, 5).map((char) => (
-                    <div key={char.name} className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white border border-border-subtle">
+                    <div key={char.name} className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-surface border border-border-subtle">
                       <span className="text-xs font-bold text-text-primary">{char.name}</span>
-                      <span className="text-[10px] text-text-dim uppercase">{char.role}</span>
+                      <span className="text-[10px] font-medium text-accent">{formatCharacterRole(char.role)}</span>
                       <span className="text-[10px] text-text-muted ml-auto truncate max-w-[120px]">{char.personality}</span>
                     </div>
                   ))}
@@ -521,10 +532,10 @@ export function AIPanel({
                     </div>
                   )}
                   {!consistencyRunning && consistencyError && (
-                    <div className="p-4 rounded-xl bg-red-50 border border-red-100 text-xs text-red-600 font-medium">{consistencyError}</div>
+                    <div className="p-4 rounded-xl bg-[#f9efec] border border-[#b65d4c]/30 text-xs text-[#8d3c30] font-medium">{consistencyError}</div>
                   )}
                   {!consistencyRunning && consistencyResult?.consistent && (
-                    <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-100 text-xs text-emerald-700 font-medium flex items-center gap-2">
+                    <div className="p-4 rounded-xl bg-[#eef4ea] border border-[#597a45]/30 text-xs text-[#3d5f47] font-medium flex items-center gap-2">
                       <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                       </svg>
@@ -534,8 +545,8 @@ export function AIPanel({
                   {!consistencyRunning && consistencyResult && !consistencyResult.consistent && (
                     <ul className="space-y-2">
                       {(consistencyResult.issues ?? []).map((issue, i) => (
-                        <li key={i} className="p-3 rounded-xl bg-amber-50 border border-amber-100 text-xs text-amber-800">
-                          <span className="font-bold">{issue.type}</span> · 第{issue.chapter}章：{issue.description}
+                        <li key={i} className="p-3 rounded-xl bg-accent/10 border border-accent/25 text-xs text-heading">
+                          <span className="font-bold text-accent">{issue.type}</span> · 第{issue.chapter}章：{issue.description}
                         </li>
                       ))}
                     </ul>
@@ -548,14 +559,14 @@ export function AIPanel({
           {/* ---- Status message ---- */}
           {message && (
             <div
-              className={`p-4 rounded-2xl text-xs font-bold animate-slide-in ${
+              className={`p-4 rounded-2xl text-xs font-bold ${
                 status === "error"
-                  ? "bg-red-50 text-red-600 border border-red-100"
-                  : "bg-text-primary text-white"
+                  ? "bg-[#f9efec] text-[#8d3c30] border border-[#b65d4c]/30"
+                  : "bg-primary text-[#fffdf8]"
               }`}
             >
               <div className="flex items-center gap-2">
-                <div className={`h-2 w-2 rounded-full border border-white/30 ${status === "error" ? "bg-red-400" : "bg-white animate-pulse"}`} />
+                <div className={`h-2 w-2 rounded-full border border-surface/30 ${status === "error" ? "bg-[#b65d4c]" : "bg-[#fffdf8] animate-pulse"}`} />
                 {message}
               </div>
             </div>

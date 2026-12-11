@@ -26,17 +26,17 @@ export function CriticPanel({ loading, error, result, onClose, onAccept, onRegen
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-6"
+      className="fixed inset-0 z-50 bg-primary/40 backdrop-blur-sm flex items-center justify-center p-6"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden"
+        className="bg-surface border border-border-subtle rounded-2xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-6 border-b border-border-subtle">
+        <div className="flex items-center justify-between p-6 border-b border-border-subtle bg-paper-soft">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-text-muted opacity-70">
-              Auto Critic / 自动审校
+            <p className="text-[10px] font-bold tracking-[0.16em] text-text-muted opacity-80">
+              自动审校
             </p>
             <h3 className="text-lg font-serif font-bold text-text-primary">AI 起草审校报告</h3>
           </div>
@@ -54,7 +54,7 @@ export function CriticPanel({ loading, error, result, onClose, onAccept, onRegen
         <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-4">
           {loading && (
             <div className="text-center py-12 text-sm text-text-muted flex flex-col items-center gap-3">
-              <svg aria-hidden="true" className="w-6 h-6 animate-spin text-primary" fill="none" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="w-6 h-6 animate-spin text-accent" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
@@ -63,14 +63,14 @@ export function CriticPanel({ loading, error, result, onClose, onAccept, onRegen
           )}
 
           {!loading && error && (
-            <div className="p-4 rounded-xl bg-red-50 border border-red-100 text-sm text-red-600">
+            <div className="p-4 rounded-xl bg-[#f9efec] border border-[#b65d4c]/30 text-sm text-[#8d3c30]">
               {error}
             </div>
           )}
 
           {!loading && !error && result && result.consistent && (
             <div className="text-center py-12 text-sm text-text-muted">
-              <svg aria-hidden="true" className="w-8 h-8 mx-auto mb-3 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="w-8 h-8 mx-auto mb-3 text-[#597a45]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
               暂未发现明显冲突
@@ -84,18 +84,18 @@ export function CriticPanel({ loading, error, result, onClose, onAccept, onRegen
                   key={i}
                   className={`p-4 rounded-xl border ${
                     issue.severity === "critical"
-                      ? "bg-red-50 border-red-100"
+                      ? "bg-[#f9efec] border-[#b65d4c]/30"
                       : issue.severity === "major"
-                      ? "bg-amber-50 border-amber-100"
-                      : "bg-secondary border-border-subtle"
+                      ? "bg-accent/10 border-accent/25"
+                      : "bg-paper-soft border-border-subtle"
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-2">
                     <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border ${
                       issue.severity === "critical"
-                        ? "bg-red-200/60 text-red-900 border-red-300"
+                        ? "bg-[#b65d4c]/20 text-[#8d3c30] border-[#b65d4c]/35"
                         : issue.severity === "major"
-                        ? "bg-amber-200/60 text-amber-900 border-amber-300"
+                        ? "bg-accent/15 text-accent border-accent/30"
                         : "bg-secondary text-text-muted border-border-strong"
                     }`}>
                       {issue.severity}
@@ -104,7 +104,7 @@ export function CriticPanel({ loading, error, result, onClose, onAccept, onRegen
                       {issue.type}
                     </span>
                   </div>
-                  <p className={`text-sm ${issue.severity === "critical" ? "text-red-800" : issue.severity === "major" ? "text-amber-800" : "text-text-secondary"}`}>
+                  <p className={`text-sm ${issue.severity === "critical" ? "text-[#8d3c30]" : issue.severity === "major" ? "text-heading" : "text-text-secondary"}`}>
                     {issue.description}
                   </p>
                   {issue.suggestion && (
@@ -119,7 +119,7 @@ export function CriticPanel({ loading, error, result, onClose, onAccept, onRegen
         </div>
 
         {!loading && !error && result && (
-          <div className="p-6 border-t border-border-subtle bg-secondary/10 flex gap-3">
+          <div className="p-6 border-t border-border-subtle bg-paper-soft flex gap-3">
             {hasCritical ? (
               <>
                 <button

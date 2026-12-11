@@ -105,8 +105,8 @@ export function JobsBadge({ novelId, intervalMs = 5000 }: JobsBadgeProps) {
         onClick={() => setOpen((v) => !v)}
         className={`inline-flex items-center gap-1.5 text-[11px] font-medium rounded-full px-2.5 py-1 border transition-colors ${
           summary.failed > 0
-            ? "text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100"
-            : "text-text-muted bg-secondary/40 border-border-strong/50 hover:bg-secondary"
+            ? "text-accent bg-accent/10 border-accent/30 hover:bg-accent/15"
+            : "text-text-muted bg-paper-soft border-border-strong/70 hover:bg-secondary"
         }`}
         title={
           summary.failed > 0
@@ -131,9 +131,9 @@ export function JobsBadge({ novelId, intervalMs = 5000 }: JobsBadgeProps) {
 
       {open && (
         <div
-          className="absolute right-0 top-full mt-2 w-[360px] max-h-[400px] overflow-y-auto z-30 bg-white border border-border-strong rounded-xl shadow-2xl text-[12px]"
+          className="absolute right-0 top-full mt-2 w-[360px] max-h-[400px] overflow-y-auto z-30 bg-surface border border-border-strong rounded-xl shadow-2xl text-[12px]"
         >
-          <header className="px-4 py-3 border-b border-border-subtle bg-secondary/30 flex items-center justify-between">
+          <header className="px-4 py-3 border-b border-border-subtle bg-paper-soft flex items-center justify-between">
             <strong className="text-text-primary">最近 20 个记忆任务</strong>
             <button onClick={() => setOpen(false)} className="text-text-muted hover:text-text-primary text-base">×</button>
           </header>
@@ -153,7 +153,7 @@ export function JobsBadge({ novelId, intervalMs = 5000 }: JobsBadgeProps) {
                         {" · "}尝试 {job.attempts}
                       </p>
                       {job.last_error && (
-                        <p className="text-[11px] text-red-600 mt-1 line-clamp-2">
+                        <p className="text-[11px] text-[#8d3c30] mt-1 line-clamp-2">
                           {job.last_error}
                         </p>
                       )}
@@ -164,7 +164,7 @@ export function JobsBadge({ novelId, intervalMs = 5000 }: JobsBadgeProps) {
                         <button
                           onClick={() => retryJob(job.id)}
                           disabled={retryingId === job.id}
-                          className="text-[10px] font-bold text-primary hover:underline disabled:opacity-50"
+                          className="text-[10px] font-bold text-accent hover:underline disabled:opacity-50"
                         >
                           {retryingId === job.id ? "重试中…" : "重试"}
                         </button>
@@ -183,10 +183,10 @@ export function JobsBadge({ novelId, intervalMs = 5000 }: JobsBadgeProps) {
 
 function StatusPill({ status }: { status: string }) {
   const styles: Record<string, string> = {
-    pending: "bg-secondary text-text-muted border-border-subtle",
-    running: "bg-primary/10 text-primary border-primary/20",
-    done: "bg-emerald-50 text-emerald-700 border-emerald-100",
-    failed: "bg-red-50 text-red-700 border-red-100",
+    pending: "bg-paper-soft text-text-muted border-border-subtle",
+    running: "bg-accent/10 text-accent border-accent/25",
+    done: "bg-[#eef4ea] text-[#3d5f47] border-[#597a45]/30",
+    failed: "bg-[#f9efec] text-[#8d3c30] border-[#b65d4c]/30",
   };
   return (
     <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider border ${styles[status] ?? styles.pending}`}>

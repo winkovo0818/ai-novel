@@ -94,14 +94,14 @@ export function VersionsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-6"
+      className="fixed inset-0 z-50 bg-primary/40 backdrop-blur-sm flex items-center justify-center p-6"
       onClick={closeAll}
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden"
+        className="bg-surface border border-border-subtle rounded-2xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-6 border-b border-border-subtle">
+        <div className="flex items-center justify-between p-6 border-b border-border-subtle bg-paper-soft">
           <div className="flex items-center gap-3">
             {view === "diff" && (
               <button
@@ -118,8 +118,8 @@ export function VersionsModal({
               </button>
             )}
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-text-muted opacity-70">
-                Chapter {String(selectedIndex).padStart(2, "0")}
+              <p className="text-[10px] font-bold tracking-[0.16em] text-accent">
+                第 {String(selectedIndex).padStart(2, "0")} 章
               </p>
               <h3 className="text-lg font-serif font-bold text-text-primary">
                 {view === "diff" && activeVersion
@@ -141,7 +141,7 @@ export function VersionsModal({
 
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           {actionError && (
-            <div className="m-6 mb-0 p-3 rounded-md bg-red-50 border border-red-100 text-sm text-red-600">
+            <div className="m-6 mb-0 p-3 rounded-md bg-[#f9efec] border border-[#b65d4c]/30 text-sm text-[#8d3c30]">
               {actionError}
             </div>
           )}
@@ -150,7 +150,7 @@ export function VersionsModal({
             <div className="p-6 space-y-3">
               {loading && <LoadingState message="正在加载历史版本" />}
               {!loading && error && (
-                <div className="p-4 rounded-xl bg-red-50 border border-red-100 text-sm text-red-600">
+                <div className="p-4 rounded-xl bg-[#f9efec] border border-[#b65d4c]/30 text-sm text-[#8d3c30]">
                   {error}
                 </div>
               )}
@@ -164,16 +164,16 @@ export function VersionsModal({
                 versions.map((version) => (
                   <article
                     key={version.id}
-                    className="border border-border-subtle rounded-xl p-5 hover:border-border-strong transition-colors"
+                    className="border border-border-subtle bg-paper-soft/50 rounded-xl p-5 hover:border-border-strong transition-colors"
                   >
                     <header className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-sm font-bold text-text-primary truncate">{version.title}</span>
-                        <span className="text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border bg-secondary text-text-secondary border-border-strong shrink-0">
+                        <span className="text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border bg-paper-soft text-text-secondary border-border-strong shrink-0">
                           {version.source}
                         </span>
                         {version.status === "done" && (
-                          <span className="text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                          <span className="text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-[#eef4ea] text-[#3d5f47] border border-[#597a45]/30 shrink-0">
                             done
                           </span>
                         )}
@@ -188,7 +188,7 @@ export function VersionsModal({
                     <div className="flex gap-2">
                       <button
                         onClick={() => openDiff(version)}
-                        className="text-[11px] font-bold text-primary hover:underline"
+                        className="text-[11px] font-bold text-accent hover:underline"
                       >
                         与当前对比
                       </button>
@@ -196,7 +196,7 @@ export function VersionsModal({
                       <button
                         onClick={() => handleRestore(version)}
                         disabled={restoring}
-                        className="text-[11px] font-bold text-text-secondary hover:text-red-600 disabled:opacity-50"
+                        className="text-[11px] font-bold text-text-secondary hover:text-[#8d3c30] disabled:opacity-50"
                       >
                         {restoring ? "恢复中…" : "恢复此版本"}
                       </button>
@@ -208,18 +208,18 @@ export function VersionsModal({
 
           {view === "diff" && activeVersion && (
             <div className="p-0">
-              <div className="px-6 py-3 bg-secondary/30 border-b border-border-subtle flex items-center justify-between">
+              <div className="px-6 py-3 bg-paper-soft border-b border-border-subtle flex items-center justify-between">
                 <p className="text-[11px] text-text-muted">
-                  <span className="text-red-600 font-bold">−</span> 历史版本
-                  <span className="text-emerald-600 font-bold">+</span> 当前正文
+                  <span className="text-[#8d3c30] font-bold">−</span> 历史版本
+                  <span className="text-[#3d5f47] font-bold ml-2">+</span> 当前正文
                   {activeVersion.title !== currentTitle && (
-                    <span className="ml-3 text-amber-700">标题也有变化</span>
+                    <span className="ml-3 text-accent">标题也有变化</span>
                   )}
                 </p>
                 <button
                   onClick={() => handleRestore(activeVersion)}
                   disabled={restoring}
-                  className="text-[11px] font-bold text-red-600 hover:underline disabled:opacity-50"
+                  className="text-[11px] font-bold text-[#8d3c30] hover:underline disabled:opacity-50"
                 >
                   {restoring ? "恢复中…" : "恢复到此版本"}
                 </button>

@@ -49,10 +49,10 @@ function formatDate(iso: string | null): string {
 }
 
 function statusClass(status: ReviewStatus): string {
-  if (status === "pending") return "bg-amber-50 text-amber-700 border-amber-200";
-  if (status === "confirmed") return "bg-red-50 text-red-700 border-red-200";
-  if (status === "false_positive") return "bg-emerald-50 text-emerald-700 border-emerald-200";
-  return "bg-secondary/70 text-text-secondary border-border-subtle";
+  if (status === "pending") return "bg-accent/10 text-accent border-accent/25";
+  if (status === "confirmed") return "bg-[#f9efec] text-[#8d3c30] border-[#b65d4c]/30";
+  if (status === "false_positive") return "bg-[#eef4ea] text-[#3d5f47] border-[#597a45]/30";
+  return "bg-paper-soft text-text-secondary border-border-subtle";
 }
 
 export default function AdminModerationPage() {
@@ -124,10 +124,10 @@ export default function AdminModerationPage() {
 
   if (forbidden) {
     return (
-      <div className="flex-1 overflow-y-auto bg-secondary/30 custom-scrollbar">
+      <div className="flex-1 overflow-y-auto bg-background custom-scrollbar">
         <div className="p-8 md:p-12 lg:p-16 max-w-3xl mx-auto min-h-full pb-24">
           <PageHeader title="内容审核队列" description="该模块仅对管理员开放。" />
-          <div className="card bg-white mt-8 border-red-100 p-8 shadow-premium text-center">
+          <div className="card bg-surface mt-8 border-[#b65d4c]/30 p-8 text-center">
             <h3 className="text-xl font-bold text-text-primary mb-2">访问权限不足</h3>
             <p className="text-text-secondary">当前账号没有访问内容审核队列的权限。</p>
           </div>
@@ -137,7 +137,7 @@ export default function AdminModerationPage() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-secondary/30 custom-scrollbar">
+    <div className="flex-1 overflow-y-auto bg-background custom-scrollbar">
       <div className="p-8 md:p-12 lg:p-16 max-w-7xl mx-auto min-h-full pb-32">
         <PageHeader
           title="内容审核队列"
@@ -145,15 +145,15 @@ export default function AdminModerationPage() {
         />
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
-          <div className="inline-flex rounded-2xl border border-border-subtle bg-white p-1 shadow-sm">
+          <div className="inline-flex rounded-2xl border border-border-subtle bg-surface p-1 shadow-sm">
             {(Object.keys(statusLabels) as ReviewStatus[]).map((item) => (
               <button
                 key={item}
                 onClick={() => setStatus(item)}
                 className={`px-4 py-2 rounded-xl text-[12px] font-bold transition ${
                   status === item
-                    ? "bg-text-primary text-white"
-                    : "text-text-secondary hover:bg-secondary/70"
+                    ? "bg-primary text-[#fffdf8]"
+                    : "text-text-secondary hover:bg-paper-soft"
                 }`}
               >
                 {statusLabels[item]}
@@ -164,7 +164,7 @@ export default function AdminModerationPage() {
         </div>
 
         {error && (
-          <div className="mt-6 p-4 bg-red-50 border border-red-100 rounded-2xl text-[12px] font-bold text-red-700">
+          <div className="mt-6 p-4 bg-[#f9efec] border border-[#b65d4c]/30 rounded-2xl text-[12px] font-bold text-[#8d3c30]">
             {error}
           </div>
         )}
@@ -183,7 +183,7 @@ export default function AdminModerationPage() {
                 return (
                   <article
                     key={row.id}
-                    className="card bg-white p-5 rounded-3xl border border-border-subtle shadow-sm"
+                    className="card bg-surface p-5 rounded-[20px] border border-border-subtle"
                   >
                     <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-5">
                       <div className="min-w-0 flex-1">
@@ -191,11 +191,11 @@ export default function AdminModerationPage() {
                           <span className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold ${statusClass(row.review_status)}`}>
                             {statusLabels[row.review_status]}
                           </span>
-                          <span className="px-2.5 py-1 rounded-lg bg-secondary/70 text-text-secondary text-[10px] font-bold">
+                          <span className="px-2.5 py-1 rounded-lg bg-paper-soft border border-border-subtle text-text-secondary text-[10px] font-bold">
                             {row.source} / {row.action} / {row.outcome}
                           </span>
                           {row.mode && (
-                            <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-bold">
+                            <span className="px-2.5 py-1 rounded-lg bg-accent/10 text-accent border border-accent/20 text-[10px] font-bold">
                               mode: {row.mode}
                             </span>
                           )}
@@ -211,7 +211,7 @@ export default function AdminModerationPage() {
                         <div className="mt-3 text-[11px] text-text-dim font-mono break-all">
                           sha256: {row.text_hash}
                         </div>
-                        <div className="mt-4 rounded-2xl border border-border-subtle bg-white p-4">
+                        <div className="mt-4 rounded-2xl border border-border-subtle bg-paper-soft p-4">
                           <div className="mb-2 flex items-center gap-2">
                             <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-accent">Evidence</span>
                             <span className="text-[10px] font-bold text-text-dim">违规片段</span>
@@ -227,7 +227,7 @@ export default function AdminModerationPage() {
                           )}
                         </div>
                         {(row.reason || row.matched_pattern || row.code) && (
-                          <div className="mt-4 rounded-2xl border border-border-subtle bg-secondary/30 p-4 text-[12px] text-text-secondary">
+                          <div className="mt-4 rounded-2xl border border-border-subtle bg-secondary/40 p-4 text-[12px] text-text-secondary">
                             {row.code && <div className="font-bold text-text-primary mb-1">{row.code}</div>}
                             {row.reason && <div>{row.reason}</div>}
                             {row.matched_pattern && (
@@ -241,21 +241,21 @@ export default function AdminModerationPage() {
                         <button
                           onClick={() => review(row, "confirmed")}
                           disabled={acting}
-                          className="px-4 py-2 rounded-xl bg-red-600 text-white text-[11px] font-bold disabled:opacity-50"
+                          className="px-4 py-2 rounded-xl bg-[#8d3c30] text-[#fffdf8] text-[11px] font-bold hover:bg-[#763026] disabled:opacity-50 transition"
                         >
                           确认违规
                         </button>
                         <button
                           onClick={() => review(row, "false_positive")}
                           disabled={acting}
-                          className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-[11px] font-bold disabled:opacity-50"
+                          className="px-4 py-2 rounded-xl bg-[#3d5f47] text-[#fffdf8] text-[11px] font-bold hover:bg-[#314c39] disabled:opacity-50 transition"
                         >
                           标记误杀
                         </button>
                         <button
                           onClick={() => review(row, "ignored")}
                           disabled={acting}
-                          className="px-4 py-2 rounded-xl border border-border-subtle bg-white text-text-secondary text-[11px] font-bold disabled:opacity-50"
+                          className="px-4 py-2 rounded-xl border border-border-subtle bg-paper-soft text-text-secondary hover:bg-secondary text-[11px] font-bold disabled:opacity-50 transition"
                         >
                           忽略
                         </button>

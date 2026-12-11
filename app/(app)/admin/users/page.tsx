@@ -102,11 +102,11 @@ export default function AdminUsersPage() {
 
   if (forbidden) {
     return (
-      <div className="flex-1 overflow-y-auto bg-secondary/30 custom-scrollbar">
+      <div className="flex-1 overflow-y-auto bg-background custom-scrollbar">
         <div className="p-8 md:p-12 lg:p-16 max-w-3xl mx-auto min-h-full pb-24">
           <PageHeader title="用户与权限" description="该模块仅对管理员开放。" />
-          <div className="card bg-white mt-8 border-red-100 p-8 shadow-premium text-center">
-            <div className="h-16 w-16 bg-red-100 rounded-3xl flex items-center justify-center text-red-600 mx-auto mb-6">
+          <div className="card bg-surface mt-8 border-[#b65d4c]/30 p-8 text-center">
+            <div className="h-16 w-16 bg-[#f9efec] rounded-[20px] flex items-center justify-center text-[#8d3c30] mx-auto mb-6">
               <svg aria-hidden="true" className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </svg>
@@ -122,7 +122,7 @@ export default function AdminUsersPage() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-secondary/30 custom-scrollbar">
+    <div className="flex-1 overflow-y-auto bg-background custom-scrollbar">
       <div className="p-8 md:p-12 lg:p-16 max-w-6xl mx-auto min-h-full pb-32">
         <PageHeader
           title="用户与权限"
@@ -130,34 +130,34 @@ export default function AdminUsersPage() {
         />
 
         {error && (
-          <div className="mt-8 p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3">
-            <div className="h-2 w-2 rounded-full bg-red-500" />
-            <p className="text-[12px] font-bold text-red-700">{error}</p>
+          <div className="mt-8 p-4 bg-[#f9efec] border border-[#b65d4c]/30 rounded-2xl flex items-center gap-3">
+            <div className="h-2 w-2 rounded-full bg-[#b65d4c]" />
+            <p className="text-[12px] font-bold text-[#8d3c30]">{error}</p>
           </div>
         )}
 
-        <div className="mt-12">
+        <div className="mt-10">
           {loading ? (
             <div className="py-20">
               <LoadingState message="正在加载用户列表…" />
             </div>
           ) : users.length === 0 ? (
-      <EmptyState title="暂无用户" description="当前数据库里还没有任何注册用户。" />
+            <EmptyState title="暂无用户" description="当前数据库里还没有任何注册用户。" />
           ) : (
-            <div className="grid gap-4 animate-fade-in-up">
+            <div className="grid gap-4">
               {users.map((user) => {
                 const isAdmin = user.roles.includes("admin");
                 const acting = actingId === user.id;
                 return (
                   <div
                     key={user.id}
-                    className="card bg-white p-6 rounded-3xl border border-border-subtle hover:border-primary/30 shadow-sm hover:shadow-premium transition duration-300 flex flex-col md:flex-row md:items-center justify-between gap-6"
+                    className="card bg-surface p-6 rounded-[20px] border border-border-subtle hover:border-accent-bright/40 transition duration-300 flex flex-col md:flex-row md:items-center justify-between gap-6"
                   >
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-3 mb-2">
                         <h3 className="text-lg font-bold text-text-primary truncate">{user.email ?? "（未绑定邮箱）"}</h3>
                         {isAdmin && (
-                          <span className="px-2.5 py-1 bg-primary text-white text-[9px] font-bold rounded-lg uppercase tracking-widest ring-4 ring-primary/10">
+                          <span className="px-2.5 py-0.5 bg-accent/12 text-accent border border-accent/25 text-[10px] font-bold rounded-lg uppercase tracking-wider">
                             Admin
                           </span>
                         )}
@@ -173,7 +173,7 @@ export default function AdminUsersPage() {
                         <button
                           onClick={() => handleRevokeAdmin(user)}
                           disabled={acting}
-                          className="px-5 py-2.5 text-[11px] font-bold rounded-xl border bg-white border-border-strong text-text-dim hover:bg-red-50 hover:border-red-200 hover:text-red-600 disabled:opacity-50 transition"
+                          className="px-5 py-2.5 text-[11px] font-bold rounded-xl border bg-paper-soft border-border-strong text-text-secondary hover:bg-[#f9efec] hover:border-[#b65d4c]/40 hover:text-[#8d3c30] disabled:opacity-50 transition"
                         >
                           {acting ? "处理中…" : "移除 Admin"}
                         </button>
@@ -181,7 +181,7 @@ export default function AdminUsersPage() {
                         <button
                           onClick={() => handleGrantAdmin(user)}
                           disabled={acting}
-                          className="px-5 py-2.5 text-[11px] font-bold rounded-xl bg-primary text-white hover:bg-primary/90 disabled:opacity-50 transition"
+                          className="px-5 py-2.5 text-[11px] font-bold rounded-xl bg-primary text-[#fffdf8] hover:bg-primary-hover disabled:opacity-50 transition"
                         >
                           {acting ? "处理中…" : "授权 Admin"}
                         </button>

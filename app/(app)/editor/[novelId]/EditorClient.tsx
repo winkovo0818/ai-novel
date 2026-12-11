@@ -154,14 +154,14 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
       }}
     >
       {!online && (
-        <div className="fixed top-0 left-0 right-0 z-50 bg-red-600 text-white text-center text-[12px] font-bold py-1.5 tracking-wide">
+        <div className="fixed top-0 left-0 right-0 z-50 bg-[#8d3c30] text-[#fffdf8] text-center text-[12px] font-bold py-1.5 tracking-wide">
           网络已断开 · 编辑内容仅在本地暂存，恢复连接后将自动同步
         </div>
       )}
       {/* Left: Chapter Tree & Bible Context */}
       <aside 
         data-editor-chapter-aside
-        className={`editor-chapter-drawer absolute inset-y-0 left-0 z-30 h-full overflow-hidden border-r border-border-subtle bg-white shadow-[18px_0_40px_rgba(17,17,15,0.08)] transition-all duration-300 ease-in-out md:relative md:z-auto md:shadow-none ${
+        className={`editor-chapter-drawer absolute inset-y-0 left-0 z-30 h-full overflow-hidden border-r border-border-subtle bg-paper-soft shadow-[18px_0_40px_rgba(55,43,30,0.08)] transition-all duration-300 ease-in-out md:relative md:z-auto md:shadow-none ${
           showBible ? "w-[236px] opacity-100 xl:w-[252px]" : "w-0 opacity-0"
         }`}
       >
@@ -204,7 +204,7 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
             </button>
             <div className="hidden h-5 w-px bg-border-strong/50 sm:block" />
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="hidden text-[10px] font-bold uppercase tracking-[0.18em] text-text-dim sm:block">Writing Room</span>
+              <span className="hidden text-[10px] font-bold tracking-[0.14em] text-text-dim sm:block">写作室</span>
               <h2 className="truncate text-[13px] font-bold leading-tight text-text-primary">{title}</h2>
             </div>
           </div>
@@ -214,13 +214,13 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
               <button
                 onClick={editor.openPendingStateDiff}
                 aria-label={`第 ${editor.pendingStateDiffChapterIndex} 章设定冲突，点击查看`}
-                className="relative p-2 rounded-xl text-amber-600 bg-amber-50 border border-amber-100 hover:bg-amber-100 transition-colors shadow-sm"
+                className="relative p-2 rounded-xl text-accent bg-accent/10 border border-accent/25 hover:bg-accent/15 transition-colors shadow-sm"
                 title={`第 ${editor.pendingStateDiffChapterIndex} 章设定冲突 · 点击查看`}
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-amber-500 border-2 border-white animate-bounce" />
+                <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-accent-bright border-2 border-surface animate-bounce" />
               </button>
             )}
 
@@ -231,13 +231,13 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
                   editor.generateStateDiff();
                 }}
                 aria-label={`第 ${editor.autoStateDiffError.chapterIndex} 章状态分析自动生成失败，点击重试`}
-                className="relative p-2 rounded-xl text-red-600 bg-red-50 border border-red-100 hover:bg-red-100 transition-colors shadow-sm"
+                className="relative p-2 rounded-xl text-[#8d3c30] bg-[#f9efec] border border-[#b65d4c]/30 hover:bg-[#f4e4df] transition-colors shadow-sm"
                 title={`第 ${editor.autoStateDiffError.chapterIndex} 章状态分析自动生成失败 · ${editor.autoStateDiffError.message} · 点击重试`}
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M5 19h14a2 2 0 001.84-2.75L13.74 4a2 2 0 00-3.48 0L3.16 16.25A2 2 0 005 19z" />
                 </svg>
-                <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-red-500 border-2 border-white" />
+                <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-[#b65d4c] border-2 border-surface" />
               </button>
             )}
 
@@ -245,14 +245,14 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
               <button
                 onClick={() => void editor.retryLastCritic()}
                 disabled={editor.criticRetrying}
-                className="relative p-2 rounded-xl text-amber-700 bg-amber-50 border border-amber-100 hover:bg-amber-100 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-wait"
+                className="relative p-2 rounded-xl text-accent bg-accent/10 border border-accent/25 hover:bg-accent/15 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-wait"
                 title={`第 ${editor.criticFailure.chapterIndex} 章 AI 审校未完成 · ${editor.criticFailure.message}${editor.criticRetrying ? " · 重试中…" : " · 点击重试"}`}
                 aria-label="AI 审校未完成 · 点击重试"
               >
                 <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
-                <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-amber-500 border-2 border-white" />
+                <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-accent-bright border-2 border-surface" />
               </button>
             )}
 
@@ -285,7 +285,7 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
                 localStorage so long sessions keep the user's preference across
                 refreshes; defaults to medium. */}
             <div
-              className="hidden items-center rounded-full border border-border-subtle bg-white/70 p-0.5 shadow-sm sm:flex"
+              className="hidden items-center rounded-full border border-border-subtle bg-paper-soft p-0.5 shadow-sm sm:flex"
               role="group"
               aria-label="正文字号"
             >
@@ -296,7 +296,7 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
                   aria-pressed={fontScale === key}
                   className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${
                     fontScale === key
-                      ? "bg-white text-text-primary shadow-sm"
+                      ? "bg-surface text-heading border border-border-subtle/80 shadow-sm"
                       : "text-text-dim hover:text-text-primary"
                   }`}
                   title={`正文字号：${FONT_SCALES[key].label}`}
@@ -338,7 +338,7 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
 
         {/* Editor Area with Paper Look */}
         <div className="custom-scrollbar editor-scroll-stage flex flex-1 flex-col items-center overflow-y-auto px-4 py-6 md:px-7 md:py-8 xl:px-9">
-          <div className="writing-canvas w-full max-w-[1080px] animate-fade-in-up p-6 md:p-8 xl:p-10">
+          <div className="writing-canvas w-full max-w-[1080px] p-6 md:p-8 xl:p-10">
             <EditorToolbar
               novelId={novelId}
               chapterIndex={editor.selectedIndex}
@@ -368,28 +368,28 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
             />
 
             {editor.conflictChapter && (
-              <div className="mt-8 rounded-2xl border border-amber-200 bg-amber-50/50 p-5 flex flex-wrap items-center justify-between gap-4 animate-slide-in">
+              <div className="mt-8 rounded-2xl border border-accent/30 bg-[#fbf4e6] p-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                   <div className="h-10 w-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
-                      <svg aria-hidden="true" className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                   <div className="h-10 w-10 rounded-xl bg-accent/15 flex items-center justify-center shrink-0">
+                      <svg aria-hidden="true" className="w-5 h-5 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                       </svg>
                    </div>
                    <div className="min-w-0">
-                      <p className="text-[13px] font-bold text-amber-900">检测到内容版本冲突</p>
-                      <p className="text-[12px] text-amber-800/80 truncate">云端版本较新，继续保存可能会覆盖他人修改。</p>
+                      <p className="text-[13px] font-bold text-heading">检测到内容版本冲突</p>
+                      <p className="text-[12px] text-text-secondary truncate">云端版本较新，继续保存可能会覆盖他人修改。</p>
                    </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={editor.loadLatestChapter}
-                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg bg-amber-600 text-white hover:bg-amber-700 transition-colors shadow-sm"
+                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg bg-accent text-[#fffdf8] hover:bg-accent-bright transition-colors shadow-sm"
                   >
                     同步最新
                   </button>
                   <button
                     onClick={editor.dismissConflict}
-                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg border border-amber-200 text-amber-800 hover:bg-amber-100 transition-colors"
+                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg border border-accent/30 text-accent hover:bg-accent/10 transition-colors"
                   >
                     忽略
                   </button>
@@ -398,10 +398,10 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
             )}
 
             {offlineDraft && !editor.conflictChapter && (
-              <div className="mt-8 rounded-lg border border-blue-200 bg-blue-50/70 p-4 flex flex-wrap items-center justify-between gap-4 animate-slide-in">
+              <div className="mt-8 rounded-xl border border-border-strong bg-paper-soft p-4 flex flex-wrap items-center justify-between gap-4">
                 <div className="min-w-0">
-                  <p className="text-[13px] font-bold text-blue-900">发现本地未同步草稿</p>
-                  <p className="text-[12px] text-blue-800/80 truncate">
+                  <p className="text-[13px] font-bold text-heading">发现本地未同步草稿</p>
+                  <p className="text-[12px] text-text-secondary truncate">
                     第 {offlineDraft.chapterIndex} 章 · {offlineDraft.content.length.toLocaleString()} 字 · {new Date(offlineDraft.savedAt).toLocaleString("zh-CN")}
                   </p>
                 </div>
@@ -409,19 +409,19 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
                   <button
                     onClick={() => void syncOfflineDraft()}
                     disabled={!online || editor.status === "saving" || editor.status === "drafting"}
-                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg bg-primary text-[#fffdf8] hover:bg-primary-hover transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     同步本地草稿
                   </button>
                   <button
                     onClick={applyOfflineDraft}
-                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg border border-blue-200 text-blue-800 hover:bg-blue-100 transition-colors"
+                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg border border-border-strong bg-surface text-text-secondary hover:bg-secondary transition-colors"
                   >
                     载入编辑器
                   </button>
                   <button
                     onClick={clearOfflineDraft}
-                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg border border-blue-200 text-blue-800 hover:bg-blue-100 transition-colors"
+                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg border border-border-strong bg-surface text-text-secondary hover:bg-secondary transition-colors"
                   >
                     丢弃
                   </button>
@@ -430,22 +430,22 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
             )}
 
             {editor.resumableDraft && !editor.candidateOpen && (
-              <div className="mt-8 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5 flex flex-wrap items-center justify-between gap-4 animate-slide-in">
+              <div className="mt-8 rounded-2xl border border-accent/35 bg-paper-soft p-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="h-10 w-10 rounded-xl bg-indigo-100 flex items-center justify-center shrink-0">
-                    <svg aria-hidden="true" className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="h-10 w-10 rounded-xl bg-accent/12 flex items-center justify-center shrink-0">
+                    <svg aria-hidden="true" className="w-5 h-5 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                     </svg>
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[13px] font-bold text-indigo-900">
+                    <p className="text-[13px] font-bold text-heading">
                       {editor.resumableDraft.status === "completed"
                         ? "上次起草已完成但未应用"
                         : editor.resumableDraft.status === "failed"
                         ? "上次起草中途失败"
                         : "上次起草中途中断"}
                     </p>
-                    <p className="text-[12px] text-indigo-800/80 truncate">
+                    <p className="text-[12px] text-text-secondary truncate">
                       已保留 {editor.resumableDraft.buffer.length} 字
                       {editor.resumableDraft.errorMessage
                         ? ` · 原因：${editor.resumableDraft.errorMessage}`
@@ -457,13 +457,13 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
                 <div className="flex items-center gap-2">
                   <button
                     onClick={editor.applyResumableDraft}
-                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm"
+                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg bg-accent text-[#fffdf8] hover:bg-accent-bright transition-colors shadow-sm"
                   >
                     恢复候选稿
                   </button>
                   <button
                     onClick={editor.dismissResumableDraft}
-                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg border border-indigo-200 text-indigo-800 hover:bg-indigo-100 transition-colors"
+                    className="px-4 py-1.5 text-[11px] font-bold rounded-lg border border-border-strong bg-surface text-text-secondary hover:bg-secondary transition-colors"
                   >
                     丢弃
                   </button>
@@ -481,8 +481,8 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
                   aria-live="polite"
                   className={`mb-3 rounded-lg border px-3 py-2 text-xs ${
                     contentLimit.level === "at" || contentLimit.level === "over"
-                      ? "border-red-200 bg-red-50 text-red-800"
-                      : "border-amber-200 bg-amber-50 text-amber-800"
+                      ? "border-[#b65d4c]/30 bg-[#f9efec] text-[#8d3c30]"
+                      : "border-accent/30 bg-[#fbf4e6] text-accent"
                   }`}
                 >
                   {contentLimit.message}
@@ -516,7 +516,7 @@ export function EditorClient({ novelId, title, bible: initialBible, initialChapt
 
       {/* Right: AI Assistant */}
       <aside
-        className={`absolute right-0 top-0 z-40 h-full overflow-hidden border-l border-border-subtle bg-white shadow-[-18px_0_40px_rgba(17,17,15,0.08)] transition-all duration-300 ease-in-out ${
+        className={`absolute right-0 top-0 z-40 h-full overflow-hidden border-l border-border-subtle bg-paper-soft shadow-[-18px_0_40px_rgba(55,43,30,0.08)] transition-all duration-300 ease-in-out ${
           showAI ? (isAICompact ? "w-[300px]" : "w-80 lg:w-96") : "w-0 opacity-0"
         }`}
       >

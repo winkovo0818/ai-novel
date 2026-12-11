@@ -62,17 +62,17 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-6"
+      className="fixed inset-0 z-50 bg-primary/40 backdrop-blur-sm flex items-center justify-center p-6"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden"
+        className="bg-surface border border-border-subtle rounded-2xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-6 border-b border-border-subtle">
+        <div className="flex items-center justify-between p-6 border-b border-border-subtle bg-paper-soft">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-text-muted opacity-70">
-              State Diff / 状态变更
+            <p className="text-[10px] font-bold tracking-[0.16em] text-text-muted opacity-80">
+              状态变更
             </p>
             <h3 className="text-lg font-serif font-bold text-text-primary">本章状态分析</h3>
             {!loading && !error && diff && hasChanges && (
@@ -95,7 +95,7 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
         <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-4">
           {loading && (
             <div className="text-center py-12 text-sm text-text-muted flex flex-col items-center gap-3">
-              <svg aria-hidden="true" className="w-6 h-6 animate-spin text-primary" fill="none" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="w-6 h-6 animate-spin text-accent" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
@@ -104,14 +104,14 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
           )}
 
           {!loading && error && (
-            <div className="p-4 rounded-xl bg-red-50 border border-red-100 text-sm text-red-600">
+            <div className="p-4 rounded-xl bg-[#f9efec] border border-[#b65d4c]/30 text-sm text-[#8d3c30]">
               {error}
             </div>
           )}
 
           {!loading && !error && diff && !hasChanges && (
             <div className="text-center py-12 text-sm text-text-muted">
-              <svg aria-hidden="true" className="w-8 h-8 mx-auto mb-3 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="w-8 h-8 mx-auto mb-3 text-[#597a45]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
               未发现明显状态变更
@@ -121,16 +121,16 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
           {!loading && !error && diff && hasChanges && (
             <div className="space-y-6">
               {warnings.length > 0 && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3">
+                <div className="rounded-xl border border-accent/30 bg-[#fbf4e6] px-4 py-3">
                   <div className="mb-2 flex items-center gap-2">
-                    <svg aria-hidden="true" className="h-4 w-4 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg aria-hidden="true" className="h-4 w-4 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
                     </svg>
-                    <span className="text-[11px] font-bold text-amber-900">检测到 {warnings.length} 条需要确认的状态冲突</span>
+                    <span className="text-[11px] font-bold text-heading">检测到 {warnings.length} 条需要确认的状态冲突</span>
                   </div>
                   <ul className="space-y-1.5">
                     {warnings.map((warning, index) => (
-                      <li key={`${warning.type}-${index}`} className="text-[11px] leading-relaxed text-amber-900/85">
+                      <li key={`${warning.type}-${index}`} className="text-[11px] leading-relaxed text-text-secondary">
                         {warning.message}
                       </li>
                     ))}
@@ -138,13 +138,13 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
                 </div>
               )}
 
-              <div className="flex items-center justify-between rounded-xl border border-border-subtle bg-secondary/20 px-4 py-3">
+              <div className="flex items-center justify-between rounded-xl border border-border-subtle bg-paper-soft px-4 py-3">
                 <span className="text-[11px] font-bold text-text-secondary">选择要写入 Story State 的变更</span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={selectAll}
-                    className="text-[10px] font-bold text-primary hover:text-primary-hover transition-colors"
+                    className="text-[10px] font-bold text-accent hover:underline transition-colors"
                   >
                     全选
                   </button>
@@ -172,16 +172,16 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
                           type="checkbox"
                           checked={selection.character_updates.includes(i)}
                           onChange={() => toggleItem("character_updates", i)}
-                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong text-primary focus:ring-primary/20"
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong text-accent focus:ring-accent/20"
                           aria-label={`选择角色状态更新：${update.name}`}
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-3 mb-2">
                             <span className="text-sm font-bold text-text-primary">{update.name}</span>
                             <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border ${
-                              update.confidence === "high" ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
-                              update.confidence === "medium" ? "bg-amber-50 text-amber-700 border-amber-200" :
-                              "bg-secondary text-text-muted border-border-strong"
+                              update.confidence === "high" ? "bg-[#eef4ea] text-[#3d5f47] border-[#597a45]/30" :
+                              update.confidence === "medium" ? "bg-accent/10 text-accent border-accent/25" :
+                              "bg-paper-soft text-text-muted border-border-strong"
                             }`}>
                               {update.confidence}
                             </span>
@@ -204,7 +204,7 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
               {diff.timeline_events.length > 0 && (
                 <section>
                   <h4 className="text-[10px] font-bold text-text-muted uppercase tracking-[0.2em] mb-3 flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#597a45]" />
                     时间线事件
                   </h4>
                   <div className="space-y-3">
@@ -214,7 +214,7 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
                           type="checkbox"
                           checked={selection.timeline_events.includes(i)}
                           onChange={() => toggleItem("timeline_events", i)}
-                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong text-primary focus:ring-primary/20"
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong text-accent focus:ring-accent/20"
                           aria-label={`选择时间线事件：${event.event}`}
                         />
                         <div className="min-w-0 flex-1">
@@ -230,7 +230,7 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
               {diff.plot_thread_updates.length > 0 && (
                 <section>
                   <h4 className="text-[10px] font-bold text-text-muted uppercase tracking-[0.2em] mb-3 flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent-bright" />
                     线索推进
                   </h4>
                   <div className="space-y-3">
@@ -240,16 +240,16 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
                           type="checkbox"
                           checked={selection.plot_thread_updates.includes(i)}
                           onChange={() => toggleItem("plot_thread_updates", i)}
-                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong text-primary focus:ring-primary/20"
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong text-accent focus:ring-accent/20"
                           aria-label={`选择线索推进：${thread.title}`}
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 mb-1">
                             <span className="text-sm font-bold text-text-primary">{thread.title}</span>
                             <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border ${
-                              thread.status === "resolved" ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
-                              thread.status === "progressing" ? "bg-blue-50 text-blue-700 border-blue-200" :
-                              "bg-secondary text-text-muted border-border-strong"
+                              thread.status === "resolved" ? "bg-[#eef4ea] text-[#3d5f47] border-[#597a45]/30" :
+                              thread.status === "progressing" ? "bg-accent/10 text-accent border-accent/25" :
+                              "bg-paper-soft text-text-muted border-border-strong"
                             }`}>
                               {thread.status}
                             </span>
@@ -265,7 +265,7 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
               {diff.new_entities.length > 0 && (
                 <section>
                   <h4 className="text-[10px] font-bold text-text-muted uppercase tracking-[0.2em] mb-3 flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-purple-500" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                     新实体
                   </h4>
                   <div className="space-y-3">
@@ -275,12 +275,12 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
                           type="checkbox"
                           checked={selection.new_entities.includes(i)}
                           onChange={() => toggleItem("new_entities", i)}
-                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong text-primary focus:ring-primary/20"
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong text-accent focus:ring-accent/20"
                           aria-label={`选择新实体：${entity.name}`}
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="text-[9px] px-2 py-0.5 bg-primary/5 text-primary rounded-full font-bold uppercase tracking-wider border border-primary/10">{entity.type}</span>
+                            <span className="text-[9px] px-2 py-0.5 bg-accent/10 text-accent rounded-full font-bold uppercase tracking-wider border border-accent/20">{entity.type}</span>
                             <span className="text-sm font-bold text-text-primary">{entity.name}</span>
                           </div>
                           <p className="text-[11px] text-text-secondary">{entity.description}</p>
@@ -295,7 +295,7 @@ export function StateDiffPanel({ loading, error, diff, warnings = [], onClose, o
         </div>
 
         {!loading && !error && diff && hasChanges && (
-          <div className="p-6 border-t border-border-subtle bg-secondary/10 flex gap-3">
+          <div className="p-6 border-t border-border-subtle bg-paper-soft flex gap-3">
             <button
               onClick={acceptSelected}
               disabled={selectedItems === 0}
@@ -342,7 +342,7 @@ function itemClassName(selected: boolean): string {
   return [
     "flex items-start gap-3 p-4 border rounded-xl cursor-pointer transition-colors",
     selected
-      ? "bg-secondary/20 border-border-subtle"
-      : "bg-white border-border-subtle/70 opacity-65 hover:opacity-100",
+      ? "bg-paper-soft border-border-strong"
+      : "bg-surface border-border-subtle/70 opacity-65 hover:opacity-100",
   ].join(" ");
 }

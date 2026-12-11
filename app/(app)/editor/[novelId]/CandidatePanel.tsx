@@ -199,16 +199,16 @@ export function CandidatePanel({
 
   return (
     <aside
-      className="fixed right-0 top-0 bottom-0 w-[480px] bg-white border-l border-border-strong shadow-2xl z-40 flex flex-col animate-slide-in-right"
+      className="fixed right-0 top-0 bottom-0 w-[480px] bg-surface border-l border-border-strong shadow-2xl z-40 flex flex-col animate-slide-in-right"
     >
-      <header className="flex items-center justify-between px-6 py-5 border-b border-border-subtle bg-secondary/20">
+      <header className="flex items-center justify-between px-6 py-5 border-b border-border-subtle bg-paper-soft">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-text-muted opacity-70">
             AI Candidate / 候选稿
           </p>
           {(criticLoading || revisionLoading) && (
           <div className="mt-2 h-1 w-full bg-secondary rounded-full overflow-hidden">
-            <div className="h-full bg-gradient-to-r from-primary/60 via-primary to-primary/60 rounded-full animate-progress-slide" style={{ width: "40%" }} />
+            <div className="h-full w-2/5 bg-gradient-to-r from-accent/60 via-accent-bright to-accent/60 rounded-full animate-progress-slide" />
           </div>
         )}
           <h3 className="text-base font-serif font-bold text-text-primary mt-1 flex items-center gap-2">
@@ -260,8 +260,8 @@ export function CandidatePanel({
         <div
           className={`px-6 py-2 text-[11px] border-b ${
             retrievalStatus === "error"
-              ? "bg-amber-50 text-amber-800 border-amber-100"
-              : "bg-secondary text-text-muted border-border-subtle"
+              ? "bg-accent/10 text-accent border-accent/20"
+              : "bg-paper-soft text-text-muted border-border-subtle"
           }`}
         >
           {retrievalStatus === "error"
@@ -272,8 +272,8 @@ export function CandidatePanel({
 
       {/* M3.4 retrieval transparency — list of memory chunks the model received */}
       {retrievalStatus === "success" && retrievedMemories && retrievedMemories.length > 0 && (
-        <details className="border-b border-border-subtle bg-secondary/30 group">
-          <summary className="cursor-pointer list-none px-6 py-2 flex items-center justify-between text-[11px] text-text-secondary hover:bg-secondary/60 transition-colors">
+        <details className="border-b border-border-subtle bg-paper-soft group">
+          <summary className="cursor-pointer list-none px-6 py-2 flex items-center justify-between text-[11px] text-text-secondary hover:bg-secondary/40 transition-colors">
             <span>
               <span className="font-bold text-text-primary">已引用 {retrievedMemories.length} 条历史记忆</span>
               <span className="text-text-muted ml-2">点击展开</span>
@@ -284,7 +284,7 @@ export function CandidatePanel({
           </summary>
           <ul className="px-6 pb-3 pt-1 space-y-2">
             {retrievalExplanation && (
-              <li className="text-[11px] leading-relaxed border border-border-subtle bg-white rounded-md px-3 py-2">
+              <li className="text-[11px] leading-relaxed border border-border-subtle bg-surface rounded-md px-3 py-2">
                 <p className="font-bold text-text-primary mb-1">召回策略</p>
                 <div className="space-y-1 text-text-muted">
                   <p>Query expansion：{retrievalExplanation.queryTexts.slice(0, 3).join(" / ")}</p>
@@ -295,7 +295,7 @@ export function CandidatePanel({
             {retrievedMemories.map((m, i) => (
               <li
                 key={i}
-                className="text-[11px] leading-relaxed border border-border-subtle bg-white rounded-md px-3 py-2"
+                className="text-[11px] leading-relaxed border border-border-subtle bg-surface rounded-md px-3 py-2"
               >
                 <div className="flex items-center justify-between mb-1 gap-2">
                   <span className="font-mono text-[10px] uppercase tracking-wider text-text-muted truncate">
@@ -336,14 +336,14 @@ export function CandidatePanel({
                     <button
                       onClick={() => void submitMemoryFeedback(m.id!, "helpful")}
                       disabled={memoryFeedbackState[m.id] === "saving"}
-                      className="text-[10px] font-bold text-emerald-700 hover:underline disabled:opacity-50"
+                      className="text-[10px] font-bold text-[#3d5f47] hover:underline disabled:opacity-50"
                     >
                       有用
                     </button>
                     <button
                       onClick={() => void submitMemoryFeedback(m.id!, "irrelevant")}
                       disabled={memoryFeedbackState[m.id] === "saving"}
-                      className="text-[10px] font-bold text-red-600 hover:underline disabled:opacity-50"
+                      className="text-[10px] font-bold text-[#8d3c30] hover:underline disabled:opacity-50"
                     >
                       不相关
                     </button>
@@ -369,8 +369,8 @@ export function CandidatePanel({
 
       {/* Stream error / retry banner */}
       {streamError && !streaming && (
-        <div className={`px-6 py-3 border-b ${streamErrorRetryable ? "bg-amber-50 border-amber-100" : "bg-red-50 border-red-100"}`}>
-          <p className={`text-[12px] ${streamErrorRetryable ? "text-amber-800" : "text-red-800"}`}>
+        <div className={`px-6 py-3 border-b ${streamErrorRetryable ? "bg-accent/10 border-accent/25" : "bg-[#f9efec] border-[#b65d4c]/30"}`}>
+          <p className={`text-[12px] ${streamErrorRetryable ? "text-accent" : "text-[#8d3c30]"}`}>
             <strong>{streamErrorRetryable ? "生成中断" : "生成被拦截"}</strong>：{streamError}
             {actionState.hasCandidateText
               ? " · 已保留部分内容，可选择应用或丢弃"
@@ -383,7 +383,7 @@ export function CandidatePanel({
               <button
                 type="button"
                 onClick={onRetryDraft}
-                className="px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-full bg-amber-600 text-white hover:bg-amber-700 transition"
+                className="px-4 py-1.5 text-[11px] font-bold rounded-full bg-accent text-[#fffdf8] hover:bg-accent-bright transition"
               >
                 重新生成
               </button>
@@ -391,10 +391,10 @@ export function CandidatePanel({
             <button
               type="button"
               onClick={() => handleAccept("discard")}
-              className={`px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-full border transition ${
+              className={`px-4 py-1.5 text-[11px] font-bold rounded-full border transition ${
                 streamErrorRetryable
-                  ? "border-amber-200 text-amber-800 hover:bg-amber-100"
-                  : "border-red-200 text-red-800 hover:bg-red-100"
+                  ? "border-accent/30 text-accent hover:bg-accent/10"
+                  : "border-[#b65d4c]/35 text-[#8d3c30] hover:bg-[#f4e4df]"
               }`}
             >
               丢弃本次结果
@@ -408,14 +408,14 @@ export function CandidatePanel({
         <div
           className={`px-6 py-3 border-b ${
             criticError
-              ? "bg-amber-50 border-amber-100"
+              ? "bg-accent/10 border-accent/25"
               : hasBlockingIssue
-              ? "bg-red-50 border-red-100"
-              : "bg-emerald-50 border-emerald-100"
+              ? "bg-[#f9efec] border-[#b65d4c]/30"
+              : "bg-[#eef4ea] border-[#597a45]/30"
           }`}
         >
           {criticError && (
-            <p className="text-[12px] text-amber-800">
+            <p className="text-[12px] text-accent">
               <strong>审校未完成：</strong>{criticError}（不阻塞，可继续操作候选稿）
             </p>
           )}
@@ -425,8 +425,8 @@ export function CandidatePanel({
                 <span
                   className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
                     hasBlockingIssue
-                      ? "bg-red-200/60 text-red-900"
-                      : "bg-emerald-200/60 text-emerald-900"
+                      ? "bg-[#b65d4c]/20 text-[#8d3c30]"
+                      : "bg-[#597a45]/20 text-[#3d5f47]"
                   }`}
                 >
                   {hasBlockingIssue ? "需注意" : "通过"}
@@ -446,7 +446,7 @@ export function CandidatePanel({
                         key={i}
                         className={`text-[11px] leading-relaxed ${
                           issue.severity === "critical" || issue.severity === "major"
-                            ? "text-red-800"
+                            ? "text-[#8d3c30]"
                             : "text-text-secondary"
                         }`}
                       >
@@ -471,19 +471,19 @@ export function CandidatePanel({
 
       {/* Multi-candidate tab bar */}
       {multiCandidate && !streaming && (
-        <div className="flex items-center gap-1 px-6 py-2 border-b border-border-subtle bg-secondary/10 overflow-x-auto">
+        <div className="flex items-center gap-1 px-6 py-2 border-b border-border-subtle bg-paper-soft overflow-x-auto">
           {candidates!.map((c) => (
             <button
               key={c.id}
               onClick={() => handleCandidateSwitch(c.id)}
-              className={"px-3 py-1 text-[11px] font-bold uppercase tracking-wider rounded-md transition-colors " +
+              className={"px-3 py-1 text-[11px] font-bold tracking-wider rounded-md transition-colors " +
                 (activeCandidate === c.id
-                  ? "bg-white text-text-primary shadow-sm"
+                  ? "bg-surface text-heading border border-border-subtle shadow-sm"
                   : "text-text-muted hover:text-text-secondary")}
             >
               {c.label}
               {c.id !== "c0" && !reviewedCandidates.has(c.id) && !criticLoading && (
-                <span className="ml-1.5 text-[8px] px-1 py-0.5 bg-amber-100 text-amber-700 rounded-full">未审校</span>
+                <span className="ml-1.5 text-[8px] px-1 py-0.5 bg-accent/15 text-accent rounded-full">未审校</span>
               )}
             </button>
           ))}
@@ -493,12 +493,12 @@ export function CandidatePanel({
       {/* View mode toggle — only meaningful once streaming is done and there
           is an existing body to diff against. */}
       {!streaming && hasExistingContent && actionState.hasCandidateText && (
-        <div className="flex items-center gap-1 px-6 py-2 border-b border-border-subtle bg-secondary/10">
+        <div className="flex items-center gap-1 px-6 py-2 border-b border-border-subtle bg-paper-soft">
           <button
             onClick={() => setViewMode("preview")}
-            className={`px-3 py-1 text-[11px] font-bold uppercase tracking-wider rounded-md transition-colors ${
+            className={`px-3 py-1 text-[11px] font-bold tracking-wider rounded-md transition-colors ${
               viewMode === "preview"
-                ? "bg-white text-text-primary shadow-sm"
+                ? "bg-surface text-heading border border-border-subtle shadow-sm"
                 : "text-text-muted hover:text-text-secondary"
             }`}
           >
@@ -506,9 +506,9 @@ export function CandidatePanel({
           </button>
           <button
             onClick={() => setViewMode("diff")}
-            className={`px-3 py-1 text-[11px] font-bold uppercase tracking-wider rounded-md transition-colors ${
+            className={`px-3 py-1 text-[11px] font-bold tracking-wider rounded-md transition-colors ${
               viewMode === "diff"
-                ? "bg-white text-text-primary shadow-sm"
+                ? "bg-surface text-heading border border-border-subtle shadow-sm"
                 : "text-text-muted hover:text-text-secondary"
             }`}
             title="对比当前正文与候选稿的行级差异"
@@ -599,7 +599,7 @@ export function CandidatePanel({
             onClick={onRevise}
             disabled={!canRevise}
             title="让 AI 根据上方审校建议修订当前候选稿，并重新审校"
-            className="mb-2 w-full px-3 py-2.5 text-[12px] font-bold rounded-lg transition bg-primary text-white hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="mb-2 w-full px-3 py-2.5 text-[12px] font-bold rounded-lg transition bg-primary text-[#fffdf8] hover:bg-primary-hover disabled:opacity-40 disabled:cursor-not-allowed"
           >
             按建议修订候选稿
           </button>
@@ -614,12 +614,12 @@ export function CandidatePanel({
               onChange={(e) => setFeedbackText(e.target.value)}
               placeholder="描述您希望 AI 如何调整候选稿…"
               rows={2}
-              className="w-full text-sm bg-white border border-border-subtle rounded-lg px-3 py-2 focus:outline-none focus:border-accent/40 resize-none leading-relaxed placeholder:text-text-dim/40"
+              className="w-full text-sm bg-paper-soft border border-border-subtle rounded-lg px-3 py-2 focus:outline-none focus:bg-surface focus:border-accent-bright/60 resize-none leading-relaxed placeholder:text-text-dim/40"
             />
             <button
               onClick={() => { if (feedbackText.trim() && onFeedbackRevise) { onFeedbackRevise(feedbackText.trim()); setFeedbackText(""); } }}
               disabled={!feedbackText.trim() || revisionLoading}
-              className="mt-1.5 w-full px-3 py-2 text-[12px] font-bold rounded-lg transition bg-accent text-white hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="mt-1.5 w-full px-3 py-2 text-[12px] font-bold rounded-lg transition bg-accent text-[#fffdf8] hover:bg-accent-bright disabled:opacity-40 disabled:cursor-not-allowed"
             >
               按反馈修订
             </button>
@@ -665,11 +665,11 @@ export function CandidatePanel({
       {/* Confirm overwrite modal */}
       {confirmingOverwrite && (
         <div
-          className="absolute inset-0 z-10 bg-black/30 flex items-center justify-center p-6"
+          className="absolute inset-0 z-10 bg-primary/35 backdrop-blur-[2px] flex items-center justify-center p-6"
           onClick={() => setConfirmingOverwrite(null)}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl max-w-sm w-full overflow-hidden"
+            className="bg-surface border border-border-subtle rounded-xl shadow-2xl max-w-sm w-full overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-5">
@@ -682,7 +682,7 @@ export function CandidatePanel({
                   : "应用前会先把当前正文存为版本，方便恢复。"}
               </p>
             </div>
-            <div className="px-5 py-3 bg-secondary/20 flex justify-end gap-2 border-t border-border-subtle">
+            <div className="px-5 py-3 bg-paper-soft flex justify-end gap-2 border-t border-border-subtle">
               <button
                 onClick={() => setConfirmingOverwrite(null)}
                 className="px-3 py-1.5 text-xs font-bold text-text-secondary hover:bg-secondary rounded-lg"
@@ -691,7 +691,7 @@ export function CandidatePanel({
               </button>
               <button
                 onClick={handleConfirmOverwrite}
-                className="px-3 py-1.5 text-xs font-bold bg-red-600 text-white hover:bg-red-700 rounded-lg"
+                className="px-3 py-1.5 text-xs font-bold bg-[#8d3c30] text-[#fffdf8] hover:bg-[#763026] rounded-lg"
               >
                 继续
               </button>
@@ -705,7 +705,7 @@ export function CandidatePanel({
 
 function MemoryReasonPill({ label, value }: { label: string; value: string }) {
   return (
-    <span className="rounded-full border border-border-subtle bg-secondary/40 px-2 py-0.5 text-[10px] text-text-muted">
+    <span className="rounded-full border border-border-subtle bg-paper-soft px-2 py-0.5 text-[10px] text-text-muted">
       <span className="font-bold text-text-secondary">{label}</span> {value}
     </span>
   );
@@ -728,10 +728,10 @@ function ActionButton({
 }) {
   const base = "px-3 py-2.5 text-[12px] font-bold rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed";
   const style = outline
-    ? "border border-border-strong text-text-secondary hover:bg-secondary"
+    ? "border border-border-strong text-text-secondary hover:bg-paper-soft"
     : danger
-    ? "bg-red-600 text-white hover:bg-red-700"
-    : "bg-text-primary text-white hover:bg-text-primary/90";
+    ? "bg-[#8d3c30] text-[#fffdf8] hover:bg-[#763026]"
+    : "bg-primary text-[#fffdf8] hover:bg-primary-hover";
   return (
     <button
       onClick={onClick}

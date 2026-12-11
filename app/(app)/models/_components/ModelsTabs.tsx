@@ -18,10 +18,10 @@ export function ModelsTabs() {
           <Link
             key={tab.href}
             href={tab.href}
-            className={`px-4 py-2.5 text-[12px] font-bold uppercase tracking-[0.15em] border-b-2 -mb-px transition-colors ${
+            className={`px-4 py-2.5 text-[12px] font-bold tracking-[0.12em] border-b-2 -mb-px transition-colors ${
               isActive
-                ? "text-primary border-primary"
-                : "text-text-dim border-transparent hover:text-text-secondary"
+                ? "text-heading border-accent-bright"
+                : "text-text-muted border-transparent hover:text-heading hover:border-border-strong"
             }`}
           >
             {tab.label}
