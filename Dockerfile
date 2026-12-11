@@ -14,7 +14,7 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV DOCKER_BUILD=1
 ENV NODE_OPTIONS=--max-old-space-size=1536
-RUN mkdir -p public && printf 'export default { output: "standalone" };\n' > next.config.mjs && npm run build
+RUN mkdir -p public && npm run build
 
 FROM base AS runner
 WORKDIR /app

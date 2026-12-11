@@ -19,9 +19,6 @@ export default async function AppLayout({
       >
         <Sidebar defaultCollapsed={sidebarCollapsed} />
         <main className="flex-1 ml-0 flex flex-col h-full overflow-hidden relative bg-background mesh-gradient-bg">
-          {/* Subtle cotton-paper grain overlay */}
-          <div className="app-noise-overlay absolute inset-0 opacity-[0.025] pointer-events-none z-0" />
-
           <div className="flex-1 overflow-hidden flex flex-col relative z-10">
             {children}
           </div>
